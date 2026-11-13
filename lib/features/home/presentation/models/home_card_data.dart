@@ -11,6 +11,7 @@ class RecommendedPlaceSummaryData {
     this.imageUrl,
     this.distance,
     this.isRecorded = false,
+    this.isHeritage = false,
   });
 
   final String name;
@@ -26,6 +27,9 @@ class RecommendedPlaceSummaryData {
 
   /// 현재 진행중 필름롤에서 이미 채록(방문)을 완료한 장소인지 여부.
   final bool isRecorded;
+
+  /// 유적지 전용 모드 대상 장소인지. true면 「역사·유적」 배지를 보여 준다.
+  final bool isHeritage;
 }
 
 enum PlacePlaceholderMood { stream, wall, forest }

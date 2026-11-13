@@ -23,41 +23,6 @@ class HeritageScriptArgs {
   final String script;
 }
 
-/// 「역사·유적」 배지 (Figma `Badge/역사·유적`). 사진 위·카드·지도 등에서 쓴다.
-class HeritageBadge extends StatelessWidget {
-  const HeritageBadge({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(
-        ChaerokSpacing.xs,
-        ChaerokSpacing.xxs,
-        10,
-        ChaerokSpacing.xxs,
-      ),
-      decoration: BoxDecoration(
-        color: ChaerokColors.primaryDark,
-        borderRadius: BorderRadius.circular(ChaerokRadius.full),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const Icon(Icons.account_balance, size: 12, color: Colors.white),
-          const SizedBox(width: ChaerokSpacing.xxs),
-          Text(
-            '역사·유적',
-            style: ChaerokTypography.caption.copyWith(
-              color: Colors.white,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 /// 장소 상세 시트의 역사 영역 (Figma F-02 / F-02a / F-03).
 ///
 /// 「역사 이야기」 소개 문구와 Odii 카드(Case 1~3)를 보여 준다.

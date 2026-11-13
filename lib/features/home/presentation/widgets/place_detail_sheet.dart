@@ -21,6 +21,7 @@ import 'package:chaerok/features/heritage/presentation/widgets/heritage_guide_se
 import 'package:chaerok/features/heritage/presentation/widgets/heritage_visit_section.dart';
 import 'package:chaerok/features/home/presentation/models/home_card_data.dart';
 import 'package:chaerok/features/home/presentation/widgets/place_image.dart';
+import 'package:chaerok/shared/widgets/chaerok_heritage_badge.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -731,7 +732,7 @@ class _PlaceDetailSheetState extends State<PlaceDetailSheet> {
             const Positioned(
               top: ChaerokSpacing.md,
               left: ChaerokSpacing.md,
-              child: HeritageBadge(),
+              child: ChaerokHeritageBadge(),
             ),
           if (hasLocalPhotos && _sortedPhotos.length > 1)
             Positioned(

@@ -5,6 +5,7 @@ import 'package:chaerok/core/design_system/chaerok_spacing.dart';
 import 'package:chaerok/core/design_system/chaerok_typography.dart';
 import 'package:chaerok/features/home/presentation/models/home_card_data.dart';
 import 'package:chaerok/features/home/presentation/widgets/place_image.dart';
+import 'package:chaerok/shared/widgets/chaerok_heritage_badge.dart';
 import 'package:flutter/material.dart';
 
 class RecommendedPlaceCard extends StatelessWidget {
@@ -58,6 +59,13 @@ class RecommendedPlaceCard extends StatelessWidget {
               ),
             ),
             if (data.isRecorded) const _RecordedBadge(),
+            if (data.isHeritage)
+              Positioned(
+                top: ChaerokSpacing.sm,
+                // 채록 완료 체크 배지와 겹치지 않도록 그 오른쪽에 둔다.
+                left: data.isRecorded ? ChaerokSpacing.xl : ChaerokSpacing.sm,
+                child: const ChaerokHeritageBadge(),
+              ),
           ],
         ),
         Padding(
@@ -98,7 +106,7 @@ class RecommendedPlaceCard extends StatelessWidget {
                 horizontal: ChaerokSpacing.sm,
                 vertical: ChaerokSpacing.xs,
               ),
-              child: _PlaceInformation(data: data),
+              child: _PlaceInformation(data: data, compact: true),
             ),
           ),
           const Padding(
@@ -141,9 +149,13 @@ class _RecordedBadge extends StatelessWidget {
 }
 
 class _PlaceInformation extends StatelessWidget {
-  const _PlaceInformation({required this.data});
+  const _PlaceInformation({required this.data, this.compact = false});
 
   final RecommendedPlaceSummaryData data;
+
+  /// 작은 카드는 사진이 작아 배지를 사진 위에 올리지 않고, 분류 대신
+  /// 정보 줄에 보여 준다(Figma F-01).
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -161,16 +173,19 @@ class _PlaceInformation extends StatelessWidget {
         const SizedBox(height: ChaerokSpacing.xxs),
         Row(
           children: [
-            Flexible(
-              child: Text(
-                data.category,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: ChaerokTypography.caption.copyWith(
-                  color: ChaerokColors.textSecondary,
+            if (compact && data.isHeritage)
+              const ChaerokHeritageBadge()
+            else
+              Flexible(
+                child: Text(
+                  data.category,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: ChaerokTypography.caption.copyWith(
+                    color: ChaerokColors.textSecondary,
+                  ),
                 ),
               ),
-            ),
             if (distance != null) ...[
               const Padding(
                 padding: EdgeInsets.symmetric(horizontal: ChaerokSpacing.xs),

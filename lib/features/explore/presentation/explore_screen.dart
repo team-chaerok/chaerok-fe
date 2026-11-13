@@ -390,6 +390,7 @@ class ExploreScreenState extends State<ExploreScreen>
       imageUrl: place.imageUrl,
       distance: _distanceLabel(place),
       placeholderMood: moods[index % moods.length],
+      isHeritage: place.isHeritageModeEligible,
     );
   }
 
@@ -401,7 +402,9 @@ class ExploreScreenState extends State<ExploreScreen>
           latitude: place.latitude,
           longitude: place.longitude,
           label: place.title,
-          state: index == 0
+          state: place.isHeritageModeEligible
+              ? ExploreMarkerState.heritage
+              : index == 0
               ? ExploreMarkerState.recommended
               : ExploreMarkerState.normal,
         ),

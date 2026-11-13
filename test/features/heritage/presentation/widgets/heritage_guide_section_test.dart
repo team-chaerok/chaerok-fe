@@ -168,11 +168,4 @@ void main() {
 
     expect(find.text('역사 이야기를 불러오는 중이에요'), findsOneWidget);
   });
-
-  testWidgets('역사·유적 배지', (tester) async {
-    await _pump(tester, const HeritageBadge());
-
-    expect(find.text('역사·유적'), findsOneWidget);
-    expect(find.byIcon(Icons.account_balance), findsOneWidget);
-  });
 }

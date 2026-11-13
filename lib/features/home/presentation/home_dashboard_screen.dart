@@ -438,6 +438,7 @@ class HomeDashboardScreenState extends State<HomeDashboardScreen>
       distance: distance,
       placeholderMood: moods[index % moods.length],
       isRecorded: NearbyPlaceRecorder.isRecorded(place, filmRollPlaces),
+      isHeritage: ExplorePlace.fromListResponse(place).isHeritageModeEligible,
     );
   }
 
