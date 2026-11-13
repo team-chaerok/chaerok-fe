@@ -53,6 +53,7 @@ class SelectCustomCourseUseCase {
           resolvedServerPlaceId: isFullyResolved
               ? resolvedPlaces[i].placeId
               : null,
+          resolvedHeritage: isFullyResolved && resolvedPlaces[i].heritage,
         ),
     ];
 

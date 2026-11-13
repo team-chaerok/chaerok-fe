@@ -72,6 +72,26 @@ void main() {
     final t1 = DateTime(2026, 9, 6, 14);
     final t2 = DateTime(2026, 9, 6, 15);
     final raw = sqlite3.sqlite3.open(dbFile.path);
+    // 이후 버전(v8)이 film_roll_places에 컬럼을 추가하므로 v6 형태로 함께 만든다.
+    raw.execute('''
+      CREATE TABLE film_roll_places (
+        id TEXT NOT NULL,
+        film_roll_id TEXT NOT NULL,
+        server_place_id INTEGER NULL,
+        external_place_id TEXT NULL,
+        name TEXT NOT NULL,
+        address TEXT NOT NULL,
+        category TEXT NOT NULL,
+        latitude REAL NOT NULL,
+        longitude REAL NOT NULL,
+        image_url TEXT NULL,
+        visit_order INTEGER NOT NULL,
+        is_visited INTEGER NOT NULL DEFAULT 0,
+        visited_at INTEGER NULL,
+        visit_synced_at INTEGER NULL,
+        PRIMARY KEY (id)
+      );
+    ''');
     raw.execute('''
       CREATE TABLE photos (
         id TEXT NOT NULL,

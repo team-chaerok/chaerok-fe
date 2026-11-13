@@ -24,6 +24,10 @@ class FilmRollPlaces extends Table {
   /// null이면 아직 서버로 전송되지 않은 상태.
   DateTimeColumn get visitSyncedAt => dateTime().nullable()();
 
+  /// 서버가 판정한 유적지(역사 테마) 여부. 코스 확정 시점 응답 값을 그대로
+  /// 저장하며, 유적지 전용 모드 진입 판단에 쓴다.
+  BoolColumn get heritage => boolean().withDefault(const Constant(false))();
+
   @override
   Set<Column> get primaryKey => {id};
 

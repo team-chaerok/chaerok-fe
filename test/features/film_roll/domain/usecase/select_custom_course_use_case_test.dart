@@ -47,6 +47,7 @@ SelectedCoursePlaceResponse _resolvedPlace({
   required int placeId,
   required int sequence,
   String title = '테스트 장소',
+  bool heritage = false,
 }) => SelectedCoursePlaceResponse(
   placeId: placeId,
   source: 'KAKAO_LOCAL',
@@ -54,6 +55,7 @@ SelectedCoursePlaceResponse _resolvedPlace({
   categoryGroup: 'CAFE_DESSERT',
   address: '충남 어딘가',
   sequence: sequence,
+  heritage: heritage,
 );
 
 void main() {
@@ -135,5 +137,58 @@ void main() {
     final saved = repository.savedPlaces!.single;
     expect(saved.latitude, 36.5);
     expect(saved.longitude, 127.1);
+  });
+
+  group('heritage', () {
+    SelectedCourseResponse course(List<SelectedCoursePlaceResponse> places) =>
+        SelectedCourseResponse(
+          courseId: 99,
+          regionId: 1,
+          title: '커스텀 코스',
+          status: 'CAPTURING',
+          placeCount: places.length,
+          completed: false,
+          places: places,
+        );
+
+    test('코스 응답의 heritage 값을 로컬 장소에 저장한다', () async {
+      final repository = _StubFilmRollRepository();
+
+      await SelectCustomCourseUseCase(repository).call(
+        filmRollId: 'fr-1',
+        course: course([
+          _resolvedPlace(placeId: 1, sequence: 0, heritage: true),
+        ]),
+        places: [_kakaoPlace(title: '공산성', externalPlaceId: 'k-1')],
+      );
+
+      expect(repository.savedPlaces!.single.heritage, isTrue);
+    });
+
+    test('응답 매칭이 안 되면 원본 ExplorePlace.heritage를 쓴다', () async {
+      final repository = _StubFilmRollRepository();
+      const tourPlace = ExplorePlace(
+        title: '공산성',
+        address: '충남 공주',
+        latitude: 36.46,
+        longitude: 127.12,
+        categoryGroup: PlaceCategoryGroup.tourism,
+        categoryGroupWire: 'TOURISM',
+        categoryDetail: PlaceCategoryDetail.heritage,
+        categoryDetailLabel: '역사',
+        source: 'TOUR_API',
+        identityKey: 'place:1',
+        serverId: 1,
+        externalPlaceId: '126508',
+        heritage: true,
+      );
+
+      // 응답 장소 수(0)와 요청 장소 수(1)가 달라 매칭하지 않는 경우.
+      await SelectCustomCourseUseCase(
+        repository,
+      ).call(filmRollId: 'fr-1', course: course(const []), places: [tourPlace]);
+
+      expect(repository.savedPlaces!.single.heritage, isTrue);
+    });
   });
 }

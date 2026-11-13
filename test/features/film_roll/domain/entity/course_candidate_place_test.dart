@@ -215,4 +215,96 @@ void main() {
     expect(place.latitude, 90);
     expect(place.longitude, 180);
   });
+
+  group('heritage', () {
+    const heritageExplorePlace = ExplorePlace(
+      title: '공주 공산성',
+      address: '주소',
+      latitude: 36.46,
+      longitude: 127.12,
+      categoryGroup: PlaceCategoryGroup.tourism,
+      categoryGroupWire: 'TOURISM',
+      categoryDetail: PlaceCategoryDetail.heritage,
+      categoryDetailLabel: '역사',
+      source: 'TOUR_API',
+      identityKey: 'key',
+      serverId: 1,
+      externalPlaceId: '126508',
+      heritage: true,
+    );
+
+    test('fromCoursePlaceResponse: 응답의 heritage 값을 그대로 옮긴다', () {
+      final place = CourseCandidatePlace.fromCoursePlaceResponse(
+        const CoursePlaceResponse(
+          source: 'TOUR_API',
+          title: '공주 공산성',
+          categoryGroup: 'TOURISM',
+          address: '주소',
+          latitude: 36.46,
+          longitude: 127.12,
+          heritage: true,
+        ),
+        visitOrder: 0,
+      );
+
+      expect(place.heritage, isTrue);
+    });
+
+    test('fromCoursePlaceResponse: heritage가 없으면 false다', () {
+      final place = CourseCandidatePlace.fromCoursePlaceResponse(
+        const CoursePlaceResponse(
+          source: 'kakao',
+          title: '카페',
+          categoryGroup: '카페',
+          address: '주소',
+          latitude: 36,
+          longitude: 127,
+        ),
+        visitOrder: 0,
+      );
+
+      expect(place.heritage, isFalse);
+    });
+
+    test('fromExplorePlace: ExplorePlace.heritage를 옮긴다', () {
+      final place = CourseCandidatePlace.fromExplorePlace(
+        heritageExplorePlace,
+        visitOrder: 0,
+      );
+
+      expect(place.heritage, isTrue);
+    });
+
+    test('fromExplorePlace: 코스 응답이 heritage=true면 그 값을 쓴다', () {
+      const explorePlace = ExplorePlace(
+        title: '공주 공산성',
+        address: '주소',
+        latitude: 36.46,
+        longitude: 127.12,
+        categoryGroup: PlaceCategoryGroup.tourism,
+        categoryGroupWire: 'TOURISM',
+        categoryDetail: PlaceCategoryDetail.heritage,
+        categoryDetailLabel: '역사',
+        source: 'TOUR_API',
+        identityKey: 'key',
+      );
+
+      final place = CourseCandidatePlace.fromExplorePlace(
+        explorePlace,
+        visitOrder: 0,
+        resolvedHeritage: true,
+      );
+
+      expect(place.heritage, isTrue);
+    });
+
+    test('copyWith는 heritage를 유지한다', () {
+      final place = CourseCandidatePlace.fromExplorePlace(
+        heritageExplorePlace,
+        visitOrder: 0,
+      ).copyWith(imageUrl: 'https://example.com/a.jpg');
+
+      expect(place.heritage, isTrue);
+    });
+  });
 }

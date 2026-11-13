@@ -174,6 +174,7 @@ class FilmRollRepositoryImpl implements FilmRollRepository {
                 serverPlaceId: Value(place.serverPlaceId),
                 externalPlaceId: Value(place.externalPlaceId),
                 imageUrl: Value(place.imageUrl),
+                heritage: Value(place.heritage),
               ),
             )
             .toList(),

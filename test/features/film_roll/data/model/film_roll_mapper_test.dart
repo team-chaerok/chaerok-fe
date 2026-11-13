@@ -97,10 +97,12 @@ void main() {
       visitOrder: 0,
       isVisited: true,
       visitSyncedAt: syncedAt,
+      heritage: true,
     );
 
     final entity = row.toEntity(photoCount: 0);
 
     expect(entity.visitSyncedAt, syncedAt);
+    expect(entity.heritage, isTrue);
   });
 }

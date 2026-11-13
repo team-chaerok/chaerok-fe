@@ -21,6 +21,7 @@ extension FilmRollPlaceMapper on FilmRollPlaceRow {
       visitedAt: visitedAt,
       visitSyncedAt: visitSyncedAt,
       photoCount: photoCount,
+      heritage: heritage,
     );
   }
 }

@@ -10,6 +10,7 @@ class CoursePlaceResponse {
     this.latitude,
     this.longitude,
     this.placeUrl,
+    this.heritage = false,
   });
 
   factory CoursePlaceResponse.fromJson(Map<String, dynamic> json) {
@@ -24,6 +25,7 @@ class CoursePlaceResponse {
       latitude: (json['latitude'] as num?)?.toDouble(),
       longitude: (json['longitude'] as num?)?.toDouble(),
       placeUrl: json['placeUrl'] as String?,
+      heritage: json['heritage'] as bool? ?? false,
     );
   }
 
@@ -37,6 +39,9 @@ class CoursePlaceResponse {
   final double? latitude;
   final double? longitude;
   final String? placeUrl;
+
+  /// 서버가 판정한 유적지(역사 테마) 여부. 필드가 없으면 false로 본다.
+  final bool heritage;
 
   /// 장소의 안정적인 식별자 구성 요소. 서버 장소 ID를 우선 사용하고, 없으면
   /// 외부 장소 ID, 그마저 없으면 제목+주소 조합으로 대체한다. 첫 요소는 ID
@@ -53,8 +58,9 @@ class CoursePlaceResponse {
   /// [placeId]만 바꾼 사본을 만든다. 추천 코스의 카카오 소싱 장소는 이
   /// 응답 시점엔 `placeId`가 없는데(서버 DB에 아직 없음), 코스 확정 시
   /// `createCourse`가 그 자리에서 장소를 찾거나 만들어 실제 placeId를
-  /// 돌려주면 이걸로 채워 넣는다.
-  CoursePlaceResponse copyWithPlaceId(int placeId) {
+  /// 돌려주면 이걸로 채워 넣는다. 같은 응답의 유적지 여부([heritage])도
+  /// 함께 반영하되, 원래 true였던 값은 유지한다.
+  CoursePlaceResponse copyWithPlaceId(int placeId, {bool heritage = false}) {
     return CoursePlaceResponse(
       placeId: placeId,
       externalPlaceId: externalPlaceId,
@@ -66,6 +72,7 @@ class CoursePlaceResponse {
       latitude: latitude,
       longitude: longitude,
       placeUrl: placeUrl,
+      heritage: this.heritage || heritage,
     );
   }
 }

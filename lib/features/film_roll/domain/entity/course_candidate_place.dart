@@ -17,6 +17,7 @@ class CourseCandidatePlace {
     this.serverPlaceId,
     this.externalPlaceId,
     this.imageUrl,
+    this.heritage = false,
   });
 
   /// 좌표(위도/경도)가 없으면 [InvalidCoursePlaceException]을 던진다
@@ -41,6 +42,7 @@ class CourseCandidatePlace {
       latitude: latitude,
       longitude: longitude,
       visitOrder: visitOrder,
+      heritage: response.heritage,
     );
   }
 
@@ -55,10 +57,14 @@ class CourseCandidatePlace {
   /// 무시하고 [place.serverId](null)를 그대로 쓰면, 서버엔 place row가 이미
   /// 있는데 로컬 `serverPlaceId`만 영원히 null로 남아 방문 인증이 서버에
   /// 동기화되지 않는다.
+  ///
+  /// [resolvedHeritage]는 코스 생성 응답의 유적지 여부다. 응답에 아직 값이
+  /// 없을 수 있어 목록·검색에서 받은 [ExplorePlace.heritage]와 합쳐 판단한다.
   factory CourseCandidatePlace.fromExplorePlace(
     ExplorePlace place, {
     required int visitOrder,
     int? resolvedServerPlaceId,
+    bool resolvedHeritage = false,
   }) {
     _validateCoordinateRange(place.title, place.latitude, place.longitude);
 
@@ -74,6 +80,7 @@ class CourseCandidatePlace {
       longitude: place.longitude,
       visitOrder: visitOrder,
       imageUrl: place.imageUrl,
+      heritage: resolvedHeritage || place.heritage,
     );
   }
 
@@ -114,6 +121,9 @@ class CourseCandidatePlace {
   final String? imageUrl;
   final int visitOrder;
 
+  /// 서버가 판정한 유적지 여부.
+  final bool heritage;
+
   /// 추천 코스 응답엔 이미지가 없어 나중에(장소 상세 API로) 보충할 때 쓴다.
   CourseCandidatePlace copyWith({String? imageUrl}) {
     return CourseCandidatePlace(
@@ -126,6 +136,7 @@ class CourseCandidatePlace {
       longitude: longitude,
       visitOrder: visitOrder,
       imageUrl: imageUrl ?? this.imageUrl,
+      heritage: heritage,
     );
   }
 }

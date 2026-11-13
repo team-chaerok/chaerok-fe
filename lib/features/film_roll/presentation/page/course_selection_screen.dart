@@ -257,7 +257,10 @@ class _CourseSelectionScreenState extends State<CourseSelectionScreen> {
       final mergedPlaces = [
         for (var i = 0; i < course.places.length; i++)
           if (isFullyResolved)
-            course.places[i].copyWithPlaceId(resolvedPlaces[i].placeId)
+            course.places[i].copyWithPlaceId(
+              resolvedPlaces[i].placeId,
+              heritage: resolvedPlaces[i].heritage,
+            )
           else
             course.places[i],
       ];
