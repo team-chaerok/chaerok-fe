@@ -32,6 +32,7 @@ class ExplorePlace {
     this.serverId,
     this.externalPlaceId,
     this.imageUrl,
+    this.heritage = false,
   });
 
   factory ExplorePlace.fromListResponse(PlaceListResponse place) {
@@ -60,6 +61,7 @@ class ExplorePlace {
         kakaoPlaceId: place.kakaoPlaceId,
       ),
       imageUrl: place.firstImageUrl,
+      heritage: place.heritage,
     );
   }
 
@@ -89,6 +91,7 @@ class ExplorePlace {
         kakaoPlaceId: place.kakaoPlaceId,
       ),
       imageUrl: place.firstImageUrl,
+      heritage: place.heritage,
     );
   }
 
@@ -140,6 +143,22 @@ class ExplorePlace {
   /// 인코딩돼 있지만 문자열 파싱으로 역산하지 않도록 별도 필드로 노출한다.
   final String? externalPlaceId;
   final String? imageUrl;
+
+  /// 서버가 판정한 유적지 전용 모드 대상 여부(장소 목록·검색 응답의 `heritage`).
+  /// 북마크에서 복원한 장소는 값을 보관하지 않아 false다.
+  final bool heritage;
+
+  /// 역사 배지·반경 진입 배너·역사 상세를 적용할 수 있는지.
+  ///
+  /// Heritage·Odii 상세 API는 DB에 등록된 TourAPI 장소의 `placeId`로만 조회되므로
+  /// (백엔드 합의) `placeId`가 있고, TourAPI 장소이며, `heritage=true`일 때만 대상이다.
+  /// 카카오 단독 장소와 DB에 없는 검색·외부 장소(`placeId` 없음)는 일반 장소로 둔다.
+  bool get isHeritageModeEligible =>
+      heritage &&
+      serverId != null &&
+      source == _tourApiSource &&
+      externalPlaceId != null &&
+      externalPlaceId!.isNotEmpty;
 
   /// 장소를 진입 경로와 무관하게 동일하게 식별하는 키.
   ///

@@ -103,4 +103,22 @@ void main() {
     expect(result.id, 3);
     expect(result.source, 'TOUR_API');
   });
+
+  test('heritage를 파싱하고, 없으면 false로 본다', () {
+    Map<String, dynamic> json({bool? heritage}) => {
+      'id': null,
+      'tourContentId': '126508',
+      'title': '공주 공산성',
+      'address': '충청남도 공주시',
+      'latitude': 36.46,
+      'longitude': 127.12,
+      'categoryGroup': 'TOURISM',
+      'categoryDetail': 'HERITAGE',
+      'source': 'TOUR_API',
+      if (heritage != null) 'heritage': heritage,
+    };
+
+    expect(PlaceSearchResponse.fromJson(json(heritage: true)).heritage, isTrue);
+    expect(PlaceSearchResponse.fromJson(json()).heritage, isFalse);
+  });
 }
