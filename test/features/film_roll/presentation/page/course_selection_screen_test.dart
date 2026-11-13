@@ -4,6 +4,7 @@ import 'package:chaerok/data/models/place_category.dart';
 import 'package:chaerok/features/explore/domain/explore_place.dart';
 import 'package:chaerok/features/film_roll/presentation/page/course_selection_screen.dart';
 import 'package:chaerok/features/film_roll/presentation/widgets/recommended_course_carousel.dart';
+import 'package:chaerok/shared/widgets/chaerok_heritage_badge.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -216,5 +217,55 @@ void main() {
 
       expect(find.textContaining('지도에 순서대로 표시돼요'), findsOneWidget);
     });
+  });
+
+  testWidgets('추천 코스에서 유적지 장소에만 역사·유적 배지를 붙인다', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: CourseSelectionScreen(
+          regionId: 1,
+          filmRollId: 'roll-1',
+          debugFetchCourses: () async => [
+            CourseResponse(
+              title: '웅진 백제 코스',
+              score: 0.9,
+              places: [
+                const CoursePlaceResponse(
+                  placeId: 1,
+                  source: 'TOUR_API',
+                  title: '공주 공산성',
+                  categoryGroup: 'TOURISM',
+                  address: '주소',
+                  latitude: 36.46,
+                  longitude: 127.12,
+                  heritage: true,
+                ),
+                _place('제민천'),
+                // heritage=true여도 서버 ID가 없으면 유적지 모드 대상이 아니다.
+                const CoursePlaceResponse(
+                  source: 'TOUR_API',
+                  title: '외부 유적',
+                  categoryGroup: 'TOURISM',
+                  address: '주소',
+                  latitude: 36.46,
+                  longitude: 127.12,
+                  heritage: true,
+                ),
+              ],
+            ),
+          ],
+          debugMapBuilder: _fakeMap,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      find.descendant(
+        of: find.byType(RecommendedCourseCarousel),
+        matching: find.byType(ChaerokHeritageBadge),
+      ),
+      findsOneWidget,
+    );
   });
 }

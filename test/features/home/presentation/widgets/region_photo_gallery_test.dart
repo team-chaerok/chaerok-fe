@@ -4,6 +4,7 @@ import 'package:chaerok/features/film_roll/domain/entity/film_roll_place.dart';
 import 'package:chaerok/features/film_roll/presentation/page/visit_capture_screen.dart';
 import 'package:chaerok/features/home/presentation/widgets/region_photo_gallery.dart';
 import 'package:chaerok/shared/widgets/chaerok_button.dart';
+import 'package:chaerok/shared/widgets/chaerok_heritage_badge.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:geolocator/geolocator.dart';
@@ -540,5 +541,38 @@ void main() {
       await tester.pump();
       expect(find.text('가까운 유적지에 왔어요'), findsNothing);
     });
+  });
+
+  testWidgets('유적지 장소는 큰 사진과 다음 장소 카드에 역사·유적 배지를 보여준다', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    await tester.pumpWidget(
+      host(
+        overridePhotos: const [],
+        overridePlaces: [
+          _place(
+            'p-tour',
+            category: 'HERITAGE',
+            heritage: true,
+            isVisited: false,
+          ),
+        ],
+        // 반경 배너와 겹치지 않도록 유적지에서 멀리 떨어진 위치로 둔다.
+        currentPosition: _tooFarPosition(),
+      ),
+    );
+    await tester.pump();
+
+    // 큰 사진 1개 + 다음 장소 카드 1개.
+    expect(find.byType(ChaerokHeritageBadge), findsNWidgets(2));
+  });
+
+  testWidgets('유적지가 아니면 역사·유적 배지가 없다', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    await tester.pumpWidget(
+      host(overridePhotos: const [], currentPosition: _tooFarPosition()),
+    );
+    await tester.pump();
+
+    expect(find.byType(ChaerokHeritageBadge), findsNothing);
   });
 }

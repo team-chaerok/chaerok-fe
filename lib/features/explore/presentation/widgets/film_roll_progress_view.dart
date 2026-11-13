@@ -33,6 +33,7 @@ import 'package:chaerok/features/home/presentation/widgets/place_detail_sheet.da
 import 'package:chaerok/features/location/data/kakao_local_api_service.dart';
 import 'package:chaerok/features/location/data/location_permission_service.dart';
 import 'package:chaerok/shared/widgets/chaerok_button.dart';
+import 'package:chaerok/shared/widgets/chaerok_heritage_badge.dart';
 import 'package:chaerok/shared/widgets/chaerok_loading_indicator.dart';
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
@@ -123,6 +124,7 @@ class _FilmRollProgressViewState extends State<FilmRollProgressView> {
       },
     );
     unawaited(_controller.load());
+    unawaited(_backfillPlaceHeritage());
     unawaited(_refreshPhotoCount());
     TestModeSession.instance.addListener(_onTestModeSessionChanged);
     unawaited(_checkRegionDeparture());
@@ -206,6 +208,19 @@ class _FilmRollProgressViewState extends State<FilmRollProgressView> {
             : null,
       ),
     );
+  }
+
+  /// 코스 장소의 유적지 여부를 보충하고, 새로 표시된 곳이 있으면 다시
+  /// 불러와 배지·배너에 반영한다.
+  Future<void> _backfillPlaceHeritage() async {
+    try {
+      final changed = await FilmRollModule.instance.backfillPlaceHeritage(
+        widget.filmRoll.id,
+      );
+      if (changed && mounted) await _controller.load();
+    } catch (e, st) {
+      log('유적지 여부 보충 실패', name: _tag, error: e, stackTrace: st);
+    }
   }
 
   Future<void> _refreshPhotoCount() async {
@@ -858,6 +873,9 @@ class _FilmRollProgressViewState extends State<FilmRollProgressView> {
 
     return GuidanceCard(
       title: '다음 장소',
+      titleTrailing: place.isHeritageModeEligible
+          ? const ChaerokHeritageBadge()
+          : null,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -974,6 +992,10 @@ class _FilmRollProgressViewState extends State<FilmRollProgressView> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(place.name, style: ChaerokTypography.bodyLarge),
+                if (place.isHeritageModeEligible) ...[
+                  const SizedBox(height: ChaerokSpacing.xxs),
+                  const ChaerokHeritageBadge(),
+                ],
                 const SizedBox(height: ChaerokSpacing.xxs),
                 Text(
                   _placeStatusLabel(place),

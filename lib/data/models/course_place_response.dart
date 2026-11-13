@@ -43,6 +43,10 @@ class CoursePlaceResponse {
   /// 서버가 판정한 유적지(역사 테마) 여부. 필드가 없으면 false로 본다.
   final bool heritage;
 
+  /// 유적지 표시를 할 장소인지. Heritage·Odii는 서버 placeId로만 조회할 수
+  /// 있어, placeId가 없는 장소는 heritage가 true여도 일반 장소로 본다.
+  bool get isHeritageModeEligible => heritage && placeId != null;
+
   /// 장소의 안정적인 식별자 구성 요소. 서버 장소 ID를 우선 사용하고, 없으면
   /// 외부 장소 ID, 그마저 없으면 제목+주소 조합으로 대체한다. 첫 요소는 ID
   /// 종류(kind) 태그, 두 번째는 [source]로, 서로 다른 종류/출처의 ID 값이

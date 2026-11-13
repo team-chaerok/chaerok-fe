@@ -19,6 +19,7 @@ import 'package:chaerok/features/film_roll/presentation/page/course_selection_re
 import 'package:chaerok/features/film_roll/presentation/widgets/recommended_course_carousel.dart';
 import 'package:chaerok/shared/widgets/chaerok_appbar.dart';
 import 'package:chaerok/shared/widgets/chaerok_button.dart';
+import 'package:chaerok/shared/widgets/chaerok_heritage_badge.dart';
 import 'package:chaerok/shared/widgets/chaerok_loading_indicator.dart';
 import 'package:chaerok/shared/widgets/course_map_view.dart';
 import 'package:flutter/material.dart';
@@ -1155,7 +1156,20 @@ class _PlacePickerTile extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(place.title, style: ChaerokTypography.bodyMedium),
+                  Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          place.title,
+                          style: ChaerokTypography.bodyMedium,
+                        ),
+                      ),
+                      if (place.isHeritageModeEligible) ...[
+                        const SizedBox(width: ChaerokSpacing.xs),
+                        const ChaerokHeritageBadge(),
+                      ],
+                    ],
+                  ),
                   const SizedBox(height: 2),
                   Text(
                     place.categoryDisplayLabel,

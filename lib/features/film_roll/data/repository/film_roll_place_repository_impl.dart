@@ -90,4 +90,12 @@ class FilmRollPlaceRepositoryImpl implements FilmRollPlaceRepository {
       FilmRollPlacesCompanion(imageUrl: Value(imageUrl)),
     );
   }
+
+  @override
+  Future<void> markHeritage(String filmRollPlaceId) {
+    return _placeDs.update(
+      filmRollPlaceId,
+      const FilmRollPlacesCompanion(heritage: Value(true)),
+    );
+  }
 }

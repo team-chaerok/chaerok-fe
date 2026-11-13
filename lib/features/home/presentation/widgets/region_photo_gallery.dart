@@ -26,6 +26,7 @@ import 'package:chaerok/features/home/presentation/widgets/place_image.dart';
 import 'package:chaerok/features/location/data/location_permission_service.dart';
 import 'package:chaerok/shared/widgets/chaerok_button.dart';
 import 'package:chaerok/shared/widgets/chaerok_film_strip_frame.dart';
+import 'package:chaerok/shared/widgets/chaerok_heritage_badge.dart';
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 
@@ -397,6 +398,9 @@ class _RegionPhotoGalleryState extends State<RegionPhotoGallery> {
       );
       return GuidanceCard(
         title: '다음 장소',
+        titleTrailing: nextPlace.isHeritageModeEligible
+            ? const ChaerokHeritageBadge()
+            : null,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -601,7 +605,18 @@ class _RegionPhotoGalleryState extends State<RegionPhotoGallery> {
                 final place = places[i];
                 return GestureDetector(
                   onTap: () => _showPlaceDetailSheet(place),
-                  child: _heroSlide(context, _photoForPlace(place), place),
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      _heroSlide(context, _photoForPlace(place), place),
+                      if (place.isHeritageModeEligible)
+                        const Positioned(
+                          top: ChaerokSpacing.sm,
+                          left: ChaerokSpacing.md,
+                          child: ChaerokHeritageBadge(),
+                        ),
+                    ],
+                  ),
                 );
               },
             ),

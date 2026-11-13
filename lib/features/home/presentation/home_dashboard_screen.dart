@@ -466,6 +466,7 @@ class HomeDashboardScreenState extends State<HomeDashboardScreen>
         unawaited(
           _backfillPlaceImages(recovered.id, regionId: recovered.regionId),
         );
+        unawaited(_backfillPlaceHeritage(recovered.id));
       }
       final locationResult = _locationResult;
       if (locationResult != null) {
@@ -521,6 +522,20 @@ class HomeDashboardScreenState extends State<HomeDashboardScreen>
       return;
     }
     if (!mounted) return;
+    await _loadFilmRollPlaces(filmRollId);
+  }
+
+  /// 코스 장소의 유적지 여부를 보충한다. 새로 유적지로 표시된 곳이 있으면
+  /// 장소 목록을 다시 읽어 배지·반경 배너에 반영한다.
+  Future<void> _backfillPlaceHeritage(String filmRollId) async {
+    final bool changed;
+    try {
+      changed = await FilmRollModule.instance.backfillPlaceHeritage(filmRollId);
+    } catch (e, st) {
+      log('유적지 여부 보충 실패', name: _tag, error: e, stackTrace: st);
+      return;
+    }
+    if (!changed || !mounted) return;
     await _loadFilmRollPlaces(filmRollId);
   }
 

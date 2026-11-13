@@ -3,6 +3,7 @@ import 'package:chaerok/core/design_system/chaerok_radius.dart';
 import 'package:chaerok/core/design_system/chaerok_spacing.dart';
 import 'package:chaerok/core/design_system/chaerok_typography.dart';
 import 'package:chaerok/data/models/course_response.dart';
+import 'package:chaerok/shared/widgets/chaerok_heritage_badge.dart';
 import 'package:flutter/material.dart';
 
 /// 추천 코스 후보를 가로로 넘겨 보는 카드 캐러셀.
@@ -140,6 +141,7 @@ class _CourseCard extends StatelessWidget {
               itemBuilder: (context, index) => _PlaceRow(
                 order: index + 1,
                 title: course.places[index].title,
+                isHeritage: course.places[index].isHeritageModeEligible,
                 isFocused: focusedPlaceOrder == index + 1,
                 onTap: () => onPlaceTap(index + 1),
               ),
@@ -157,10 +159,12 @@ class _PlaceRow extends StatelessWidget {
     required this.title,
     required this.isFocused,
     required this.onTap,
+    this.isHeritage = false,
   });
 
   final int order;
   final String title;
+  final bool isHeritage;
   final bool isFocused;
   final VoidCallback onTap;
 
@@ -202,6 +206,10 @@ class _PlaceRow extends StatelessWidget {
                 ),
               ),
             ),
+            if (isHeritage) ...[
+              const SizedBox(width: ChaerokSpacing.xs),
+              const ChaerokHeritageBadge(),
+            ],
           ],
         ),
       ),
