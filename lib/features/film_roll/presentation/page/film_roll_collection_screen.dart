@@ -395,7 +395,9 @@ class _FilmRollCollectionScreenState extends State<FilmRollCollectionScreen> {
     final detail = switch (filmRoll.status) {
       FilmRollStatus.completed => '${filmRoll.visitedPlaceCount}곳 방문',
       FilmRollStatus.developing => '완료까지 대기 중',
-      FilmRollStatus.expired => '현상 조건 미충족',
+      // 지역 이탈 시 조건 미충족뿐 아니라 서버가 현상 없이 종료한 경우도
+      // 같은 상태라, 원인을 단정하지 않고 만료로만 안내한다.
+      FilmRollStatus.expired => '현상 없이 만료됐어요',
       FilmRollStatus.inProgress =>
         '${filmRoll.visitedPlaceCount} / ${filmRoll.totalPlaceCount}곳 방문',
     };
