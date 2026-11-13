@@ -14,6 +14,10 @@ import 'package:chaerok/features/explore/domain/explore_place.dart';
 import 'package:chaerok/features/film_roll/domain/entity/film_roll_photo.dart';
 import 'package:chaerok/features/film_roll/domain/entity/film_roll_place.dart';
 import 'package:chaerok/features/film_roll/domain/visit_category_progress.dart';
+import 'package:chaerok/features/heritage/domain/entity/heritage_guide.dart';
+import 'package:chaerok/features/heritage/domain/usecase/load_heritage_guide_use_case.dart';
+import 'package:chaerok/features/heritage/presentation/heritage_script_screen.dart';
+import 'package:chaerok/features/heritage/presentation/widgets/heritage_guide_section.dart';
 import 'package:chaerok/features/home/presentation/models/home_card_data.dart';
 import 'package:chaerok/features/home/presentation/widgets/place_image.dart';
 import 'package:flutter/material.dart';
@@ -96,6 +100,7 @@ class PlaceDetailSheetPlace {
     this.imageUrl,
     this.serverPlaceId,
     this.externalPlaceId,
+    this.isHeritageModeEligible = false,
   });
 
   factory PlaceDetailSheetPlace.fromFilmRollPlace(FilmRollPlace place) {
@@ -120,6 +125,7 @@ class PlaceDetailSheetPlace {
       imageUrl: place.imageUrl,
       serverPlaceId: place.serverPlaceId,
       externalPlaceId: place.externalPlaceId,
+      isHeritageModeEligible: place.isHeritageModeEligible,
     );
   }
 
@@ -139,6 +145,7 @@ class PlaceDetailSheetPlace {
       imageUrl: place.imageUrl,
       serverPlaceId: place.serverId,
       externalPlaceId: place.externalPlaceId,
+      isHeritageModeEligible: place.isHeritageModeEligible,
     );
   }
 
@@ -154,6 +161,10 @@ class PlaceDetailSheetPlace {
   final String? imageUrl;
   final int? serverPlaceId;
   final String? externalPlaceId;
+
+  /// 유적지 전용 모드(역사 영역)를 적용할 장소인지. true면 시트가 Heritage·Odii를
+  /// 조회해 역사 영역을 보여 준다.
+  final bool isHeritageModeEligible;
 }
 
 /// 코스 장소 하나의 상세 정보 — 인증한 사진(있으면), 이름·카테고리·주소,
@@ -164,9 +175,13 @@ class PlaceDetailSheet extends StatefulWidget {
     super.key,
     required this.place,
     this.photos = const [],
+    this.heritageGuideLoader = const LoadHeritageGuideUseCase(),
   });
 
   final PlaceDetailSheetPlace place;
+
+  /// 역사 영역 조회. 테스트에서 네트워크 없이 주입할 수 있도록 seam으로 뺐다.
+  final LoadHeritageGuideUseCase heritageGuideLoader;
 
   /// 이 장소에서 촬영된 사진(있으면 대표 사진 대신 촬영 순서대로 보여준다).
   /// 채록길 탐색처럼 필름롤과 무관한 장소는 빈 목록을 넘긴다.
@@ -187,6 +202,9 @@ class _PlaceDetailSheetState extends State<PlaceDetailSheet> {
   PlaceDetailResponse? _detail;
   bool _isLoadingDetail = false;
 
+  /// 유적지 모드 대상일 때 역사 영역 조회 결과. null이면 아직 조회 중이다.
+  HeritageGuideResult? _heritage;
+
   @override
   void initState() {
     super.initState();
@@ -195,6 +213,7 @@ class _PlaceDetailSheetState extends State<PlaceDetailSheet> {
     _photoController = PageController();
     unawaited(_loadBookmarkState());
     unawaited(_loadDetail());
+    unawaited(_loadHeritage());
   }
 
   @override
@@ -224,6 +243,33 @@ class _PlaceDetailSheetState extends State<PlaceDetailSheet> {
     } finally {
       if (mounted) setState(() => _isLoadingDetail = false);
     }
+  }
+
+  /// 유적지 모드 대상이 아니면 역사 영역을 조회하지 않는다.
+  bool get _isHeritageCandidate =>
+      widget.place.isHeritageModeEligible && widget.place.serverPlaceId != null;
+
+  /// 역사 영역을 보여 주는 중인지(조회 중이거나 유적지로 확인됨).
+  bool get _showsHeritage =>
+      _isHeritageCandidate && _heritage is! NotHeritageGuide;
+
+  Future<void> _loadHeritage() async {
+    if (!_isHeritageCandidate) return;
+    final result = await widget.heritageGuideLoader(
+      widget.place.serverPlaceId!,
+    );
+    if (!mounted) return;
+    setState(() => _heritage = result);
+  }
+
+  void _openHeritageScript(HeritageScriptArgs args) {
+    unawaited(
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => HeritageScriptScreen(args: args),
+        ),
+      ),
+    );
   }
 
   Future<void> _toggleBookmark() async {
@@ -481,64 +527,79 @@ class _PlaceDetailSheetState extends State<PlaceDetailSheet> {
                           ),
                         ),
                       ],
-                      if (overview != null && overview.isNotEmpty) ...[
-                        const SizedBox(height: ChaerokSpacing.md),
-                        Text(
-                          overview,
-                          style: ChaerokTypography.bodyMedium.copyWith(
-                            color: ChaerokColors.textSecondary,
+                      if (_showsHeritage) ...[
+                        const SizedBox(height: ChaerokSpacing.xl),
+                        switch (_heritage) {
+                          final HeritageGuide guide => HeritageGuideSection(
+                            guide: guide,
+                            onReadScript: _openHeritageScript,
                           ),
-                        ),
-                      ] else if (_isLoadingDetail) ...[
-                        const SizedBox(height: ChaerokSpacing.md),
-                        const Center(
-                          child: SizedBox(
-                            width: 16,
-                            height: 16,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: ChaerokColors.primary,
+                          _ => const HeritageGuideSkeleton(),
+                        },
+                      ] else ...[
+                        if (overview != null && overview.isNotEmpty) ...[
+                          const SizedBox(height: ChaerokSpacing.md),
+                          Text(
+                            overview,
+                            style: ChaerokTypography.bodyMedium.copyWith(
+                              color: ChaerokColors.textSecondary,
                             ),
+                          ),
+                        ] else if (_isLoadingDetail) ...[
+                          const SizedBox(height: ChaerokSpacing.md),
+                          const Center(
+                            child: SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: ChaerokColors.primary,
+                              ),
+                            ),
+                          ),
+                        ],
+                        const SizedBox(height: ChaerokSpacing.lg),
+                        Container(
+                          padding: const EdgeInsets.all(ChaerokSpacing.md),
+                          decoration: BoxDecoration(
+                            color: ChaerokColors.primaryLight,
+                            borderRadius: BorderRadius.circular(
+                              ChaerokRadius.lg,
+                            ),
+                          ),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Icon(
+                                Icons.eco_outlined,
+                                color: ChaerokColors.primaryDark,
+                              ),
+                              const SizedBox(width: ChaerokSpacing.sm),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      '이런 분께 추천해요!',
+                                      style: ChaerokTypography.bodyMedium
+                                          .copyWith(
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                    ),
+                                    const SizedBox(height: ChaerokSpacing.xxs),
+                                    Text(
+                                      recommendation,
+                                      style: ChaerokTypography.caption.copyWith(
+                                        color: ChaerokColors.textSecondary,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                       ],
-                      const SizedBox(height: ChaerokSpacing.lg),
-                      Container(
-                        padding: const EdgeInsets.all(ChaerokSpacing.md),
-                        decoration: BoxDecoration(
-                          color: ChaerokColors.primaryLight,
-                          borderRadius: BorderRadius.circular(ChaerokRadius.lg),
-                        ),
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Icon(
-                              Icons.eco_outlined,
-                              color: ChaerokColors.primaryDark,
-                            ),
-                            const SizedBox(width: ChaerokSpacing.sm),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    '이런 분께 추천해요!',
-                                    style: ChaerokTypography.bodyMedium
-                                        .copyWith(fontWeight: FontWeight.w700),
-                                  ),
-                                  const SizedBox(height: ChaerokSpacing.xxs),
-                                  Text(
-                                    recommendation,
-                                    style: ChaerokTypography.caption.copyWith(
-                                      color: ChaerokColors.textSecondary,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
                       const SizedBox(height: ChaerokSpacing.lg),
                       Row(
                         children: [
@@ -619,6 +680,12 @@ class _PlaceDetailSheetState extends State<PlaceDetailSheet> {
                     mood: moodForCategory(place.categoryGroup),
                   ),
           ),
+          if (_showsHeritage)
+            const Positioned(
+              top: ChaerokSpacing.md,
+              left: ChaerokSpacing.md,
+              child: HeritageBadge(),
+            ),
           if (hasLocalPhotos && _sortedPhotos.length > 1)
             Positioned(
               top: ChaerokSpacing.sm,
