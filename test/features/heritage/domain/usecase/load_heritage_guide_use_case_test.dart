@@ -47,7 +47,8 @@ void main() {
   LoadHeritageGuideUseCase useCase({
     required Future<HeritagePlaceResponse> Function() heritage,
     Future<OdiiPlaceGuideResponse> Function()? odii,
-    Duration timeout = const Duration(seconds: 10),
+    Duration heritageTimeout = const Duration(seconds: 10),
+    Duration odiiTimeout = const Duration(seconds: 12),
   }) {
     odiiCalls = 0;
     return LoadHeritageGuideUseCase(
@@ -56,7 +57,8 @@ void main() {
         odiiCalls++;
         return (odii ?? () async => _odii())();
       },
-      timeout: timeout,
+      heritageTimeout: heritageTimeout,
+      odiiTimeout: odiiTimeout,
     );
   }
 
@@ -85,7 +87,7 @@ void main() {
   test('Heritage 응답이 시간 안에 오지 않으면 유적지 아님으로 본다', () async {
     final result = await useCase(
       heritage: () => Completer<HeritagePlaceResponse>().future,
-      timeout: const Duration(milliseconds: 10),
+      heritageTimeout: const Duration(milliseconds: 10),
     ).call(1);
 
     expect(result, isA<NotHeritageGuide>());
@@ -154,7 +156,7 @@ void main() {
     final result = await useCase(
       heritage: () async => _heritage(),
       odii: () => Completer<OdiiPlaceGuideResponse>().future,
-      timeout: const Duration(milliseconds: 10),
+      odiiTimeout: const Duration(milliseconds: 10),
     ).call(1);
 
     expect((result as HeritageGuide).content, isA<HeritageOverviewContent>());
@@ -167,5 +169,12 @@ void main() {
     ).call(1);
 
     expect((result as HeritageGuide).historyOverview, isNull);
+  });
+
+  test('기본 타임아웃은 Heritage 10초, Odii 12초다 (서버 Odii 처리 제한 9초 + 네트워크 여유)', () {
+    const useCase = LoadHeritageGuideUseCase();
+
+    expect(useCase.heritageTimeout, const Duration(seconds: 10));
+    expect(useCase.odiiTimeout, const Duration(seconds: 12));
   });
 }
