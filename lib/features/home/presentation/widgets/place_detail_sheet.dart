@@ -6,6 +6,7 @@ import 'package:chaerok/core/design_system/chaerok_colors.dart';
 import 'package:chaerok/core/design_system/chaerok_radius.dart';
 import 'package:chaerok/core/design_system/chaerok_spacing.dart';
 import 'package:chaerok/core/design_system/chaerok_typography.dart';
+import 'package:chaerok/data/models/odii_place_guide_response.dart';
 import 'package:chaerok/data/models/place_category.dart';
 import 'package:chaerok/data/models/place_detail_response.dart';
 import 'package:chaerok/data/remote/places_api.dart';
@@ -16,6 +17,8 @@ import 'package:chaerok/features/film_roll/domain/entity/film_roll_place.dart';
 import 'package:chaerok/features/film_roll/domain/visit_category_progress.dart';
 import 'package:chaerok/features/heritage/domain/entity/heritage_guide.dart';
 import 'package:chaerok/features/heritage/domain/usecase/load_heritage_guide_use_case.dart';
+import 'package:chaerok/features/heritage/presentation/audio/heritage_audio_controller.dart';
+import 'package:chaerok/features/heritage/presentation/audio/heritage_audio_player_screen.dart';
 import 'package:chaerok/features/heritage/presentation/heritage_script_screen.dart';
 import 'package:chaerok/features/heritage/presentation/widgets/heritage_guide_section.dart';
 import 'package:chaerok/features/heritage/presentation/widgets/heritage_visit_section.dart';
@@ -297,6 +300,29 @@ class _PlaceDetailSheetState extends State<PlaceDetailSheet> {
     );
   }
 
+  /// 오디오 가이드를 재생하고 플레이어(F-04)를 연다. 플레이어를 닫아도
+  /// 미니 플레이어(F-06)로 계속 들을 수 있다.
+  void _playHeritageAudio(HeritageGuide guide, OdiiAudioGuideResponse audio) {
+    final content = guide.content;
+    unawaited(
+      HeritageAudioController.instance.start(
+        HeritageAudioTrack(
+          placeId: guide.placeId,
+          placeTitle: guide.title,
+          audio: audio,
+          regionName: guide.regionName,
+          imageUrl: guide.imageUrl ?? widget.place.imageUrl,
+          script: content is HeritageAudioContent ? content.script : null,
+        ),
+      ),
+    );
+    unawaited(
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(builder: (_) => HeritageAudioPlayerScreen()),
+      ),
+    );
+  }
+
   void _openHeritageScript(HeritageScriptArgs args) {
     unawaited(
       Navigator.of(context).push(
@@ -568,6 +594,8 @@ class _PlaceDetailSheetState extends State<PlaceDetailSheet> {
                           final HeritageGuide guide => HeritageGuideSection(
                             guide: guide,
                             onReadScript: _openHeritageScript,
+                            onPlayAudio: (audio) =>
+                                _playHeritageAudio(guide, audio),
                           ),
                           _ => const HeritageGuideSkeleton(),
                         },

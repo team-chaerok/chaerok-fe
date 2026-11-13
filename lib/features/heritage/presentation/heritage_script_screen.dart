@@ -1,6 +1,7 @@
 import 'package:chaerok/core/design_system/chaerok_colors.dart';
 import 'package:chaerok/core/design_system/chaerok_spacing.dart';
 import 'package:chaerok/core/design_system/chaerok_typography.dart';
+import 'package:chaerok/features/heritage/presentation/audio/heritage_mini_player.dart';
 import 'package:chaerok/features/heritage/presentation/widgets/heritage_guide_section.dart';
 import 'package:chaerok/shared/widgets/chaerok_appbar.dart';
 import 'package:flutter/material.dart';
@@ -23,6 +24,8 @@ class HeritageScriptScreen extends StatelessWidget {
     return Scaffold(
       backgroundColor: ChaerokColors.background,
       appBar: const ChaerokAppbar(title: '해설 글로 읽기'),
+      // 오디오를 들으면서 읽을 수 있도록 미니 플레이어를 둔다(F-05).
+      bottomNavigationBar: SafeArea(child: HeritageMiniPlayer()),
       body: SafeArea(
         top: false,
         child: ListView(
