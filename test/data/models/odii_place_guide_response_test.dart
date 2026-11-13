@@ -123,4 +123,31 @@ void main() {
     expect(result.guideScript, isNull);
     expect(result.fallbackOverview, isNull);
   });
+
+  test('실제 응답 예시(부여 궁남지)를 파싱한다', () {
+    final result = OdiiPlaceGuideResponse.fromJson(const {
+      'placeId': 12,
+      'placeTitle': '서동공원과 궁남지',
+      'heritage': true,
+      'audioAvailable': true,
+      'audioGuide': {
+        'storyId': '5289',
+        'title': '부여 궁남지',
+        'audioTitle': '부여 궁남지',
+        'playTime': 136,
+        'audioUrl':
+            'https://sfj608538-sfj608538.ktcdn.co.kr/file/audio/56/16118.mp3',
+        'imageUrl':
+            'https://sfj608538-sfj608538.ktcdn.co.kr/file/image/service/11243.jpg',
+      },
+      'guideScript': '서동왕자와 선화공주의 이야기.   삼국사기는 궁남지에 대해',
+      'fallbackOverview': null,
+    });
+
+    expect(result.hasPlayableAudio, isTrue);
+    expect(result.audioGuide!.storyId, '5289');
+    expect(result.audioGuide!.playTime, const Duration(seconds: 136));
+    expect(result.guideScript, isNotNull);
+    expect(result.fallbackOverview, isNull);
+  });
 }

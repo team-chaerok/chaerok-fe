@@ -4,6 +4,7 @@
 ///
 /// - `<br>`은 줄바꿈, 문단(`</p>`)은 빈 줄 하나로 바꾸고 나머지 태그는 지운다.
 /// - 엔티티를 문자로 바꾼다. `&amp;`는 마지막에 풀어 이중 인코딩을 한 번만 푼다.
+/// - 글 중간의 공백 3칸 이상은 문단 구분(빈 줄)으로, 2칸은 한 칸으로 바꾼다.
 /// - 줄 앞뒤 공백을 지우고 빈 줄은 최대 하나만 남긴다.
 /// - 결과가 비어 있으면 null을 반환한다.
 String? cleanHeritageText(String? raw) {
@@ -15,7 +16,10 @@ String? cleanHeritageText(String? raw) {
       .replaceAll(RegExp(r'</p\s*>', caseSensitive: false), '\n\n')
       .replaceAll(RegExp(r'<[^>]*>'), '');
 
-  text = _decodeEntities(text);
+  text = _decodeEntities(text)
+      // Odii 대본은 문단을 줄바꿈 없이 공백 3칸 이상으로 구분한다.
+      .replaceAll(RegExp(r'(?<=\S)[ \t]{3,}(?=\S)'), '\n\n')
+      .replaceAll(RegExp(r'[ \t]{2,}'), ' ');
 
   final lines = text.split('\n').map((line) => line.trim()).join('\n');
   final collapsed = lines.replaceAll(RegExp(r'\n{3,}'), '\n\n').trim();
