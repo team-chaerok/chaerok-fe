@@ -16,6 +16,7 @@ import 'package:chaerok/features/film_roll/film_roll_module.dart';
 import 'package:chaerok/features/film_roll/presentation/page/visit_capture_screen.dart';
 import 'package:chaerok/features/film_roll/presentation/widgets/guidance_card.dart';
 import 'package:chaerok/features/film_roll/presentation/widgets/visit_gate_message.dart';
+import 'package:chaerok/features/heritage/presentation/widgets/heritage_visit_section.dart';
 import 'package:chaerok/features/home/presentation/models/home_card_data.dart';
 import 'package:chaerok/features/home/presentation/widgets/place_detail_sheet.dart';
 import 'package:chaerok/features/home/presentation/widgets/place_image.dart';
@@ -397,10 +398,22 @@ class _RegionPhotoGalleryState extends State<RegionPhotoGallery> {
     final placePhotos = widget.photos
         .where((photo) => photo.filmRollPlaceId == place.id)
         .toList();
+    final canCaptureMore = widget.photos.length < FilmRoll.maxExposureCount;
     return showPlaceDetailSheet(
       context,
       place: PlaceDetailSheetPlace.fromFilmRollPlace(place),
       photos: placePhotos,
+      // 유적지 모드에서 시트 안 버튼으로 바로 방문 인증·촬영할 수 있게, 이
+      // 화면이 가진 인증 게이트와 자유 촬영 흐름을 그대로 넘긴다.
+      heritageVisit: HeritageVisitInfo(
+        isVisited: place.isVisited,
+        visitedAt: place.visitedAt,
+        photoCount: placePhotos.length,
+        onVerifyVisit: () => unawaited(_onVerifyTap(place)),
+        onOpenCamera: canCaptureMore
+            ? () => unawaited(_onFreeCaptureTap(place))
+            : null,
+      ),
     );
   }
 

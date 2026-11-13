@@ -18,6 +18,7 @@ import 'package:chaerok/features/heritage/domain/entity/heritage_guide.dart';
 import 'package:chaerok/features/heritage/domain/usecase/load_heritage_guide_use_case.dart';
 import 'package:chaerok/features/heritage/presentation/heritage_script_screen.dart';
 import 'package:chaerok/features/heritage/presentation/widgets/heritage_guide_section.dart';
+import 'package:chaerok/features/heritage/presentation/widgets/heritage_visit_section.dart';
 import 'package:chaerok/features/home/presentation/models/home_card_data.dart';
 import 'package:chaerok/features/home/presentation/widgets/place_image.dart';
 import 'package:flutter/material.dart';
@@ -68,6 +69,7 @@ Future<void> showPlaceDetailSheet(
   BuildContext context, {
   required PlaceDetailSheetPlace place,
   List<FilmRollPhoto> photos = const [],
+  HeritageVisitInfo? heritageVisit,
 }) {
   return showModalBottomSheet<void>(
     context: context,
@@ -78,7 +80,11 @@ Future<void> showPlaceDetailSheet(
         top: Radius.circular(ChaerokRadius.lg),
       ),
     ),
-    builder: (_) => PlaceDetailSheet(place: place, photos: photos),
+    builder: (_) => PlaceDetailSheet(
+      place: place,
+      photos: photos,
+      heritageVisit: heritageVisit,
+    ),
   );
 }
 
@@ -176,12 +182,17 @@ class PlaceDetailSheet extends StatefulWidget {
     required this.place,
     this.photos = const [],
     this.heritageGuideLoader = const LoadHeritageGuideUseCase(),
+    this.heritageVisit,
   });
 
   final PlaceDetailSheetPlace place;
 
   /// 역사 영역 조회. 테스트에서 네트워크 없이 주입할 수 있도록 seam으로 뺐다.
   final LoadHeritageGuideUseCase heritageGuideLoader;
+
+  /// 유적지 모드에서 보여 줄 필름롤 방문 기록과 동작. 필름롤 코스 장소로
+  /// 열 때만 넘기며, 없으면 방문 기록 카드와 방문 인증 버튼을 숨긴다.
+  final HeritageVisitInfo? heritageVisit;
 
   /// 이 장소에서 촬영된 사진(있으면 대표 사진 대신 촬영 순서대로 보여준다).
   /// 채록길 탐색처럼 필름롤과 무관한 장소는 빈 목록을 넘긴다.
@@ -260,6 +271,29 @@ class _PlaceDetailSheetState extends State<PlaceDetailSheet> {
     );
     if (!mounted) return;
     setState(() => _heritage = result);
+  }
+
+  /// 시트를 닫은 뒤 [action]을 실행한다. 방문 인증·카메라는 시트를 연 화면의
+  /// context에서 진행해야 하므로 먼저 시트를 내린다.
+  VoidCallback? _closeThen(VoidCallback? action) {
+    if (action == null) return null;
+    return () {
+      Navigator.of(context).pop();
+      action();
+    };
+  }
+
+  /// [HeritageVisitInfo]의 동작을 시트를 닫은 뒤 실행하도록 감싼다.
+  HeritageVisitInfo? get _heritageVisit {
+    final visit = widget.heritageVisit;
+    if (visit == null) return null;
+    return HeritageVisitInfo(
+      isVisited: visit.isVisited,
+      visitedAt: visit.visitedAt,
+      photoCount: visit.photoCount,
+      onVerifyVisit: _closeThen(visit.onVerifyVisit),
+      onOpenCamera: _closeThen(visit.onOpenCamera),
+    );
   }
 
   void _openHeritageScript(HeritageScriptArgs args) {
@@ -600,36 +634,49 @@ class _PlaceDetailSheetState extends State<PlaceDetailSheet> {
                           ),
                         ),
                       ],
-                      const SizedBox(height: ChaerokSpacing.lg),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: OutlinedButton.icon(
-                              onPressed: _isTogglingBookmark
-                                  ? null
-                                  : _toggleBookmark,
-                              icon: Icon(
-                                _isBookmarked
-                                    ? Icons.bookmark
-                                    : Icons.bookmark_border,
-                              ),
-                              label: const Text('저장하기'),
-                            ),
-                          ),
-                          const SizedBox(width: ChaerokSpacing.sm),
-                          Expanded(
-                            child: ElevatedButton.icon(
-                              onPressed: _openDirections,
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: ChaerokColors.primaryDark,
-                                foregroundColor: Colors.white,
-                              ),
-                              icon: const Icon(Icons.near_me_outlined),
-                              label: const Text('길찾기'),
-                            ),
-                          ),
+                      if (_showsHeritage) ...[
+                        if (_heritageVisit case final visit?) ...[
+                          const SizedBox(height: ChaerokSpacing.md),
+                          HeritageVisitRecordCard(visit: visit),
                         ],
-                      ),
+                        const SizedBox(height: ChaerokSpacing.lg),
+                        // 유적지 모드에서는 저장을 제목 옆 하트로 옮겼다.
+                        HeritageSheetActions(
+                          onDirections: _openDirections,
+                          visit: _heritageVisit,
+                        ),
+                      ] else ...[
+                        const SizedBox(height: ChaerokSpacing.lg),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: OutlinedButton.icon(
+                                onPressed: _isTogglingBookmark
+                                    ? null
+                                    : _toggleBookmark,
+                                icon: Icon(
+                                  _isBookmarked
+                                      ? Icons.bookmark
+                                      : Icons.bookmark_border,
+                                ),
+                                label: const Text('저장하기'),
+                              ),
+                            ),
+                            const SizedBox(width: ChaerokSpacing.sm),
+                            Expanded(
+                              child: ElevatedButton.icon(
+                                onPressed: _openDirections,
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: ChaerokColors.primaryDark,
+                                  foregroundColor: Colors.white,
+                                ),
+                                icon: const Icon(Icons.near_me_outlined),
+                                label: const Text('길찾기'),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
                     ],
                   ),
                 ),
