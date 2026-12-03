@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:chaerok/core/design_system/chaerok_colors.dart';
 import 'package:chaerok/core/design_system/chaerok_radius.dart';
+import 'package:chaerok/core/design_system/chaerok_shadows.dart';
 import 'package:chaerok/core/design_system/chaerok_spacing.dart';
 import 'package:chaerok/core/design_system/chaerok_typography.dart';
 import 'package:chaerok/data/models/odii_place_guide_response.dart';
@@ -479,13 +480,26 @@ class _PlaceDetailSheetState extends State<PlaceDetailSheet> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
+                      if (tags.isNotEmpty) ...[
+                        Wrap(
+                          spacing: ChaerokSpacing.xxs,
+                          runSpacing: ChaerokSpacing.xxs,
+                          children: tags
+                              .map((tag) => _TagChip(label: tag))
+                              .toList(),
+                        ),
+                        const SizedBox(height: ChaerokSpacing.xs),
+                      ],
                       Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                        crossAxisAlignment: CrossAxisAlignment.center,
                         children: [
                           Expanded(
                             child: Text(
                               place.name,
-                              style: ChaerokTypography.titleLarge,
+                              style: ChaerokTypography.titleLarge.copyWith(
+                                color: ChaerokColors.textPrimary,
+                                letterSpacing: -0.3,
+                              ),
                             ),
                           ),
                           // 필름롤 코스 장소([PlaceDetailSheetPlace.fromFilmRollPlace])는
@@ -498,6 +512,14 @@ class _PlaceDetailSheetState extends State<PlaceDetailSheet> {
                               onPressed: _isTogglingBookmark
                                   ? null
                                   : _toggleBookmark,
+                              // 오른쪽 끝을 본문 여백에 맞춘다(기본 패딩이면
+                              // 아이콘이 8px 안쪽으로 밀려 보인다).
+                              padding: EdgeInsets.zero,
+                              alignment: Alignment.centerRight,
+                              constraints: const BoxConstraints(
+                                minWidth: 44,
+                                minHeight: 44,
+                              ),
                               icon: Icon(
                                 _isBookmarked
                                     ? Icons.favorite
@@ -509,85 +531,51 @@ class _PlaceDetailSheetState extends State<PlaceDetailSheet> {
                             ),
                         ],
                       ),
-                      if (tags.isNotEmpty) ...[
-                        const SizedBox(height: ChaerokSpacing.xs),
-                        Wrap(
-                          spacing: ChaerokSpacing.xs,
-                          runSpacing: ChaerokSpacing.xs,
-                          children: tags
-                              .map(
-                                (tag) => Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: ChaerokSpacing.sm,
-                                    vertical: ChaerokSpacing.xxs,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: ChaerokColors.sageLight,
-                                    borderRadius: BorderRadius.circular(
-                                      ChaerokRadius.full,
-                                    ),
-                                  ),
+                      const SizedBox(height: ChaerokSpacing.md),
+                      _InfoCard(
+                        rows: [
+                          _buildInfoRow(
+                            icon: Icons.location_on_outlined,
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.center,
+                              children: [
+                                Expanded(
                                   child: Text(
-                                    '#$tag',
-                                    style: ChaerokTypography.caption.copyWith(
-                                      color: ChaerokColors.primaryDark,
-                                    ),
+                                    place.address,
+                                    style: _infoTextStyle,
                                   ),
                                 ),
-                              )
-                              .toList(),
-                        ),
-                      ],
-                      const SizedBox(height: ChaerokSpacing.md),
-                      const Divider(height: 1, color: ChaerokColors.border),
-                      const SizedBox(height: ChaerokSpacing.md),
-                      _buildInfoRow(
-                        icon: Icons.location_on_outlined,
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                place.address,
-                                style: ChaerokTypography.bodyMedium,
-                              ),
+                                const SizedBox(width: ChaerokSpacing.xs),
+                                _InlineLinkButton(
+                                  onTap: _openMapView,
+                                  child: const _MapLinkChip(),
+                                ),
+                              ],
                             ),
-                            _InlineLinkButton(
-                              onTap: _openMapView,
-                              child: Text(
-                                '지도에서 보기 >',
-                                style: ChaerokTypography.caption.copyWith(
-                                  color: ChaerokColors.primaryDark,
+                          ),
+                          if (openingHours != null)
+                            _buildInfoRow(
+                              icon: Icons.access_time,
+                              child: Text(openingHours, style: _infoTextStyle),
+                            ),
+                          if (phone != null)
+                            _buildInfoRow(
+                              icon: Icons.call_outlined,
+                              child: _InlineLinkButton(
+                                onTap: () => _callPhone(phone),
+                                child: Text(
+                                  phone,
+                                  style: _infoTextStyle.copyWith(
+                                    color: ChaerokColors.primaryDark,
+                                    fontWeight: FontWeight.w700,
+                                    decoration: TextDecoration.underline,
+                                    decorationColor: ChaerokColors.sageDark,
+                                  ),
                                 ),
                               ),
                             ),
-                          ],
-                        ),
+                        ],
                       ),
-                      if (openingHours != null) ...[
-                        const SizedBox(height: ChaerokSpacing.xs),
-                        _buildInfoRow(
-                          icon: Icons.access_time,
-                          child: Text(
-                            openingHours,
-                            style: ChaerokTypography.bodyMedium,
-                          ),
-                        ),
-                      ],
-                      if (phone != null) ...[
-                        const SizedBox(height: ChaerokSpacing.xs),
-                        _buildInfoRow(
-                          icon: Icons.call_outlined,
-                          child: _InlineLinkButton(
-                            onTap: () => _callPhone(phone),
-                            child: Text(
-                              phone,
-                              style: ChaerokTypography.bodyMedium.copyWith(
-                                color: ChaerokColors.primaryDark,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
                       if (_showsHeritage) ...[
                         const SizedBox(height: ChaerokSpacing.xl),
                         switch (_heritage) {
@@ -601,11 +589,17 @@ class _PlaceDetailSheetState extends State<PlaceDetailSheet> {
                         },
                       ] else ...[
                         if (overview != null && overview.isNotEmpty) ...[
-                          const SizedBox(height: ChaerokSpacing.md),
+                          const SizedBox(height: ChaerokSpacing.xl),
+                          const Text(
+                            '장소 소개',
+                            style: ChaerokTypography.titleMedium,
+                          ),
+                          const SizedBox(height: ChaerokSpacing.xs),
                           Text(
                             overview,
                             style: ChaerokTypography.bodyMedium.copyWith(
-                              color: ChaerokColors.textSecondary,
+                              color: ChaerokColors.softBrown,
+                              height: 1.6,
                             ),
                           ),
                         ] else if (_isLoadingDetail) ...[
@@ -623,9 +617,15 @@ class _PlaceDetailSheetState extends State<PlaceDetailSheet> {
                         ],
                         const SizedBox(height: ChaerokSpacing.lg),
                         Container(
+                          width: double.infinity,
                           padding: const EdgeInsets.all(ChaerokSpacing.md),
+                          // 시트 배경(surface)과 구분되도록 sageLight를 깐다.
+                          // primaryLight는 surface와 거의 같은 색이라 박스가
+                          // 보이지 않았다.
                           decoration: BoxDecoration(
-                            color: ChaerokColors.primaryLight,
+                            color: ChaerokColors.sageLight.withValues(
+                              alpha: 0.55,
+                            ),
                             borderRadius: BorderRadius.circular(
                               ChaerokRadius.lg,
                             ),
@@ -633,11 +633,15 @@ class _PlaceDetailSheetState extends State<PlaceDetailSheet> {
                           child: Row(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              const Icon(
-                                Icons.eco_outlined,
-                                color: ChaerokColors.primaryDark,
+                              const SizedBox(
+                                height: _infoLineHeight,
+                                child: Icon(
+                                  Icons.eco_outlined,
+                                  size: _infoIconSize,
+                                  color: ChaerokColors.primaryDark,
+                                ),
                               ),
-                              const SizedBox(width: ChaerokSpacing.sm),
+                              const SizedBox(width: ChaerokSpacing.xs),
                               Expanded(
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -646,15 +650,17 @@ class _PlaceDetailSheetState extends State<PlaceDetailSheet> {
                                       '이런 분께 추천해요!',
                                       style: ChaerokTypography.bodyMedium
                                           .copyWith(
+                                            color: ChaerokColors.primaryDark,
                                             fontWeight: FontWeight.w700,
                                           ),
                                     ),
                                     const SizedBox(height: ChaerokSpacing.xxs),
                                     Text(
                                       recommendation,
-                                      style: ChaerokTypography.caption.copyWith(
-                                        color: ChaerokColors.textSecondary,
-                                      ),
+                                      style: ChaerokTypography.bodyMedium
+                                          .copyWith(
+                                            color: ChaerokColors.softBrown,
+                                          ),
                                     ),
                                   ],
                                 ),
@@ -675,7 +681,7 @@ class _PlaceDetailSheetState extends State<PlaceDetailSheet> {
                           visit: _heritageVisit,
                         ),
                       ] else ...[
-                        const SizedBox(height: ChaerokSpacing.lg),
+                        const SizedBox(height: ChaerokSpacing.xl),
                         Row(
                           children: [
                             Expanded(
@@ -683,23 +689,55 @@ class _PlaceDetailSheetState extends State<PlaceDetailSheet> {
                                 onPressed: _isTogglingBookmark
                                     ? null
                                     : _toggleBookmark,
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: ChaerokColors.primaryDark,
+                                  backgroundColor: _isBookmarked
+                                      ? ChaerokColors.sageLight.withValues(
+                                          alpha: 0.55,
+                                        )
+                                      : Colors.white,
+                                  minimumSize: const Size(0, _actionHeight),
+                                  side: BorderSide(
+                                    color: _isBookmarked
+                                        ? ChaerokColors.primary
+                                        : ChaerokColors.border,
+                                  ),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(
+                                      ChaerokRadius.lg,
+                                    ),
+                                  ),
+                                  textStyle: _actionTextStyle,
+                                ),
                                 icon: Icon(
                                   _isBookmarked
                                       ? Icons.bookmark
                                       : Icons.bookmark_border,
+                                  size: 20,
                                 ),
                                 label: const Text('저장하기'),
                               ),
                             ),
-                            const SizedBox(width: ChaerokSpacing.sm),
+                            const SizedBox(width: ChaerokSpacing.xs),
                             Expanded(
                               child: ElevatedButton.icon(
                                 onPressed: _openDirections,
                                 style: ElevatedButton.styleFrom(
                                   backgroundColor: ChaerokColors.primaryDark,
                                   foregroundColor: Colors.white,
+                                  elevation: 0,
+                                  minimumSize: const Size(0, _actionHeight),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(
+                                      ChaerokRadius.lg,
+                                    ),
+                                  ),
+                                  textStyle: _actionTextStyle,
                                 ),
-                                icon: const Icon(Icons.near_me_outlined),
+                                icon: const Icon(
+                                  Icons.near_me_outlined,
+                                  size: 20,
+                                ),
                                 label: const Text('길찾기'),
                               ),
                             ),
@@ -717,28 +755,55 @@ class _PlaceDetailSheetState extends State<PlaceDetailSheet> {
     );
   }
 
+  static const double _infoIconSize = 18;
+
+  /// bodyMedium 한 줄 높이(20px). 아이콘을 이 높이에 맞춰 첫 줄과 정렬한다.
+  static const double _infoLineHeight = 20;
+
+  static final TextStyle _infoTextStyle = ChaerokTypography.bodyMedium.copyWith(
+    color: ChaerokColors.textPrimary,
+  );
+
+  static const double _actionHeight = 52;
+
+  static final TextStyle _actionTextStyle = ChaerokTypography.bodyMedium
+      .copyWith(fontWeight: FontWeight.w700);
+
+  /// 주소·운영시간·전화 행. 링크가 있는 행(최소 48px)과 없는 행의 높이를
+  /// 맞추고, 아이콘·텍스트·링크를 세로 가운데로 정렬한다.
   Widget _buildInfoRow({required IconData icon, required Widget child}) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Icon(icon, size: 16, color: ChaerokColors.textSecondary),
-        const SizedBox(width: ChaerokSpacing.xs),
-        Expanded(child: child),
-      ],
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 48),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: ChaerokSpacing.xxs),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Icon(icon, size: _infoIconSize, color: ChaerokColors.sageDark),
+            const SizedBox(width: ChaerokSpacing.sm),
+            Expanded(child: child),
+          ],
+        ),
+      ),
     );
   }
 
-  static const double _photoHeight = 220;
+  static const double _photoHeight = 232;
 
   Widget _buildPhotoArea(PlaceDetailSheetPlace place) {
     final hasLocalPhotos = _sortedPhotos.isNotEmpty;
-    return SizedBox(
+    return Container(
       height: _photoHeight,
+      margin: const EdgeInsets.symmetric(horizontal: ChaerokSpacing.lg),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(ChaerokRadius.xl),
+        boxShadow: ChaerokShadows.floating,
+      ),
       child: Stack(
         fit: StackFit.expand,
         children: [
           ClipRRect(
-            borderRadius: BorderRadius.zero,
+            borderRadius: BorderRadius.circular(ChaerokRadius.xl),
             child: hasLocalPhotos
                 ? PageView.builder(
                     controller: _photoController,
@@ -758,8 +823,8 @@ class _PlaceDetailSheetState extends State<PlaceDetailSheet> {
           ),
           if (_showsHeritage)
             const Positioned(
-              top: ChaerokSpacing.md,
-              left: ChaerokSpacing.md,
+              top: ChaerokSpacing.sm,
+              left: ChaerokSpacing.sm,
               child: ChaerokHeritageBadge(),
             ),
           if (hasLocalPhotos && _sortedPhotos.length > 1)
@@ -782,6 +847,106 @@ class _PlaceDetailSheetState extends State<PlaceDetailSheet> {
                 ),
               ),
             ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 제목 위에 붙는 카테고리 태그.
+class _TagChip extends StatelessWidget {
+  const _TagChip({required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: ChaerokSpacing.xs,
+        vertical: ChaerokSpacing.xxs,
+      ),
+      decoration: BoxDecoration(
+        color: ChaerokColors.sageLight.withValues(alpha: 0.7),
+        borderRadius: BorderRadius.circular(ChaerokRadius.sm),
+      ),
+      child: Text(
+        label,
+        style: ChaerokTypography.caption.copyWith(
+          color: ChaerokColors.primaryDark,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+    );
+  }
+}
+
+/// 주소·운영시간·전화 행을 하나로 묶는 카드. 행 사이에는 아이콘 너비만큼
+/// 들여쓴 구분선을 넣는다.
+class _InfoCard extends StatelessWidget {
+  const _InfoCard({required this.rows});
+
+  final List<Widget> rows;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: ChaerokSpacing.md),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(ChaerokRadius.lg),
+        border: Border.all(color: ChaerokColors.border),
+      ),
+      child: Column(
+        children: [
+          for (var i = 0; i < rows.length; i++) ...[
+            if (i > 0)
+              const Divider(
+                height: 1,
+                thickness: 1,
+                // 아이콘(18) + 간격(12) 만큼 들여 텍스트 시작선에 맞춘다.
+                indent: 30,
+                color: ChaerokColors.border,
+              ),
+            rows[i],
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// 주소 행 오른쪽의 「지도」 링크.
+class _MapLinkChip extends StatelessWidget {
+  const _MapLinkChip();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: ChaerokSpacing.xs,
+        vertical: 6,
+      ),
+      decoration: BoxDecoration(
+        color: ChaerokColors.sageLight.withValues(alpha: 0.55),
+        borderRadius: BorderRadius.circular(ChaerokRadius.full),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(
+            Icons.map_outlined,
+            size: 14,
+            color: ChaerokColors.primaryDark,
+          ),
+          const SizedBox(width: ChaerokSpacing.xxs),
+          Text(
+            '지도',
+            style: ChaerokTypography.caption.copyWith(
+              color: ChaerokColors.primaryDark,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
         ],
       ),
     );
