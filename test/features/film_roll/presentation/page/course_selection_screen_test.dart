@@ -4,7 +4,6 @@ import 'package:chaerok/data/models/place_category.dart';
 import 'package:chaerok/features/explore/domain/explore_place.dart';
 import 'package:chaerok/features/film_roll/presentation/page/course_selection_screen.dart';
 import 'package:chaerok/features/film_roll/presentation/widgets/recommended_course_carousel.dart';
-import 'package:chaerok/shared/widgets/chaerok_heritage_badge.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -66,20 +65,10 @@ void main() {
     expect(find.text('제민천 산책 코스'), findsOneWidget);
     expect(find.text('1 / 2'), findsOneWidget);
     expect(find.text('이 코스로 시작하기'), findsOneWidget);
-    expect(find.text('지도로 보기'), findsNothing);
-  });
-
-  testWidgets('지도 크게 보기를 누르면 코스 카드가 접히고 다시 누르면 펼쳐진다', (tester) async {
-    await _pumpScreen(tester);
-
-    await tester.tap(find.byTooltip('지도 크게 보기'));
-    await tester.pump();
-    expect(find.text('제민천 산책 코스'), findsNothing);
-    expect(find.text('이 코스로 시작하기'), findsOneWidget);
-
-    await tester.tap(find.byTooltip('지도 작게 보기'));
-    await tester.pump();
-    expect(find.text('제민천 산책 코스'), findsOneWidget);
+    // 지도 크게/작게 보기 토글은 없어졌다 — 지도는 항상 크게 보인다.
+    expect(find.byTooltip('지도 크게 보기'), findsNothing);
+    expect(find.text('추천 코스'), findsOneWidget);
+    expect(find.text('직접 만들기'), findsOneWidget);
   });
 
   testWidgets('카드를 옆으로 넘기면 지도가 그 코스로 바뀌고 확정되지는 않는다', (tester) async {
@@ -126,17 +115,6 @@ void main() {
     expect(find.text('map:무령왕릉:focus=null'), findsOneWidget);
   });
 
-  testWidgets('지도에서 장소를 탭하면 지도 위에 장소 정보 카드가 나타난다', (tester) async {
-    await _pumpScreen(tester);
-    await tester.tap(find.byTooltip('지도 크게 보기'));
-    await tester.pump();
-    expect(find.text('공산성'), findsNothing);
-
-    await tester.tap(find.byKey(const ValueKey('fake-map')));
-    await tester.pumpAndSettle();
-    expect(find.text('공산성'), findsOneWidget);
-  });
-
   testWidgets('추천 코스가 없으면 안내 문구를 보여준다', (tester) async {
     await tester.pumpWidget(
       MaterialApp(
@@ -171,6 +149,7 @@ void main() {
     Future<void> pumpCustom(
       WidgetTester tester, {
       ExplorePlace? initial,
+      List<ExplorePlace> regionPlaces = const [],
     }) async {
       await tester.pumpWidget(
         MaterialApp(
@@ -180,7 +159,7 @@ void main() {
             initialTab: CourseSelectionInitialTab.custom,
             initialSelectedPlace: initial,
             debugFetchCourses: () async => _courses,
-            debugFetchRegionPlaces: () async => const [],
+            debugFetchRegionPlaces: () async => regionPlaces,
             debugMapBuilder: _fakeMap,
           ),
         ),
@@ -209,6 +188,53 @@ void main() {
       expect(find.text('map:공산성:focus=null'), findsOneWidget);
     });
 
+    testWidgets('장소를 담으면 버튼 위 칩과 버튼 문구에 담은 수가 표시된다', (tester) async {
+      await pumpCustom(
+        tester,
+        regionPlaces: [explorePlace('공산성'), explorePlace('제민천')],
+      );
+
+      expect(find.text('이 장소들로 코스 만들기'), findsOneWidget);
+
+      await tester.tap(find.text('공산성'));
+      await tester.tap(find.text('제민천'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('이 장소들로 코스 만들기 (2/3)'), findsOneWidget);
+      expect(find.text('+ 1곳 더'), findsOneWidget);
+      // 목록 행 + 담은 장소 칩에 각각 표시된다.
+      expect(find.text('공산성'), findsNWidgets(2));
+    });
+
+    testWidgets('담은 장소 칩의 순서를 바꾸면 지도 순서도 바뀐다', (tester) async {
+      await pumpCustom(
+        tester,
+        regionPlaces: [explorePlace('공산성'), explorePlace('제민천')],
+      );
+      await tester.tap(find.text('공산성'));
+      await tester.tap(find.text('제민천'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('map:공산성'), findsOneWidget);
+
+      // 길게 눌러 끄는 제스처 대신 순서 변경 콜백을 직접 호출한다.
+      tester
+          .widget<ReorderableListView>(find.byType(ReorderableListView))
+          .onReorder(0, 2);
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('map:제민천'), findsOneWidget);
+    });
+
+    testWidgets('검색 칩을 누르면 시트 안에 검색창이 나타난다', (tester) async {
+      await pumpCustom(tester);
+
+      expect(find.byType(TextField), findsNothing);
+      await tester.tap(find.text('검색'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(TextField), findsOneWidget);
+    });
+
     testWidgets('선택한 장소를 제거하면 지도가 안내 문구로 돌아간다', (tester) async {
       await pumpCustom(tester, initial: explorePlace('공산성'));
 
@@ -219,7 +245,7 @@ void main() {
     });
   });
 
-  testWidgets('추천 코스에서 유적지 장소에만 역사·유적 배지를 붙인다', (tester) async {
+  testWidgets('추천 코스에서 유적지 장소에만 역사 아이콘을 붙인다', (tester) async {
     await tester.pumpWidget(
       MaterialApp(
         home: CourseSelectionScreen(
@@ -263,7 +289,7 @@ void main() {
     expect(
       find.descendant(
         of: find.byType(RecommendedCourseCarousel),
-        matching: find.byType(ChaerokHeritageBadge),
+        matching: find.byIcon(Icons.account_balance),
       ),
       findsOneWidget,
     );

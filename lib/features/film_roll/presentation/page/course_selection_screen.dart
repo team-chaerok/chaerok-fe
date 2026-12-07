@@ -3,6 +3,7 @@ import 'dart:developer';
 
 import 'package:chaerok/core/design_system/chaerok_colors.dart';
 import 'package:chaerok/core/design_system/chaerok_radius.dart';
+import 'package:chaerok/core/design_system/chaerok_shadows.dart';
 import 'package:chaerok/core/design_system/chaerok_spacing.dart';
 import 'package:chaerok/core/design_system/chaerok_typography.dart';
 import 'package:chaerok/data/models/api_error.dart';
@@ -126,8 +127,18 @@ class _CourseSelectionScreenState extends State<CourseSelectionScreen> {
   // 추천 코스 확정(서버 장소 확보) 중 여부.
   bool _isConfirmingCourse = false;
 
-  /// 지도를 더 크게 볼 수 있도록 지도 아래 목록/카드 영역을 접은 상태.
-  bool _isMapExpanded = false;
+  /// 직접 만들기 장소 담기 시트. 접힘(지도를 크게)과 펼침(목록을 길게) 두
+  /// 단계만 둔다(Figma C-04′).
+  final DraggableScrollableController _sheetController =
+      DraggableScrollableController();
+  static const double _sheetCollapsedHeight = 344;
+  static const double _sheetExpandedHeight = 552;
+
+  /// 시트 손잡이·헤더를 끌 때 높이 비율을 계산하려고, 마지막으로 그린 본문
+  /// 높이와 시트 비율 범위를 기억한다.
+  double _sheetBodyHeight = 1;
+  double _sheetMinSize = 0.5;
+  double _sheetMaxSize = 0.8;
 
   @override
   void initState() {
@@ -154,6 +165,7 @@ class _CourseSelectionScreenState extends State<CourseSelectionScreen> {
   void dispose() {
     _searchDebounce?.cancel();
     _searchController.dispose();
+    _sheetController.dispose();
     super.dispose();
   }
 
@@ -442,15 +454,52 @@ class _CourseSelectionScreenState extends State<CourseSelectionScreen> {
     });
   }
 
-  void _onMoveSelected(int index, int offset) {
-    final target = index + offset;
-    if (target < 0 || target >= _selectedPlaces.length) return;
+  /// 담은 장소 칩을 길게 눌러 끌어 놓았을 때 순서를 바꾼다.
+  /// [ReorderableListView] 규칙대로, 뒤로 옮기면 [newIndex]가 한 칸 크게 온다.
+  void _onReorderSelected(int oldIndex, int newIndex) {
+    final target = newIndex > oldIndex ? newIndex - 1 : newIndex;
+    if (target == oldIndex) return;
     setState(() {
-      final place = _selectedPlaces.removeAt(index);
+      final place = _selectedPlaces.removeAt(oldIndex);
       _selectedPlaces.insert(target, place);
       _syncSelectedMapPlaces();
       _customFocusOrder = null;
     });
+  }
+
+  void _onSourceSelected(_CustomPlaceSource source) {
+    setState(() => _customSource = source);
+    // 검색은 결과 목록을 넓게 봐야 하므로 시트를 펼친다.
+    if (source == _CustomPlaceSource.search) _animateSheetTo(_sheetMaxSize);
+  }
+
+  void _onSheetDragUpdate(DragUpdateDetails details) {
+    if (!_sheetController.isAttached) return;
+    final delta = (details.primaryDelta ?? 0) / _sheetBodyHeight;
+    _sheetController.jumpTo(
+      (_sheetController.size - delta).clamp(_sheetMinSize, _sheetMaxSize),
+    );
+  }
+
+  void _onSheetDragEnd(DragEndDetails details) {
+    if (!_sheetController.isAttached) return;
+    final velocity = details.primaryVelocity ?? 0;
+    final middle = (_sheetMinSize + _sheetMaxSize) / 2;
+    final expand = velocity.abs() > 300
+        ? velocity < 0
+        : _sheetController.size >= middle;
+    _animateSheetTo(expand ? _sheetMaxSize : _sheetMinSize);
+  }
+
+  void _animateSheetTo(double size) {
+    if (!_sheetController.isAttached) return;
+    unawaited(
+      _sheetController.animateTo(
+        size,
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOut,
+      ),
+    );
   }
 
   Future<void> _onConfirmCustomCourse() async {
@@ -558,23 +607,23 @@ class _CourseSelectionScreenState extends State<CourseSelectionScreen> {
       appBar: const ChaerokAppbar(title: '코스 선택'),
       body: Stack(
         children: [
-          Column(
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  ChaerokSpacing.md,
-                  ChaerokSpacing.sm,
-                  ChaerokSpacing.md,
-                  0,
-                ),
-                child: _buildModeSwitch(),
+          Positioned.fill(
+            child: _mode == _CourseMode.recommended
+                ? _buildRecommendedBody()
+                : _buildCustomBody(),
+          ),
+          // 모드 전환은 지도 위에 떠 있는 작은 알약 탭으로 둔다(Figma C′).
+          Positioned(
+            top: ChaerokSpacing.sm,
+            left: 0,
+            right: 0,
+            child: Center(
+              child: _FloatingModeSwitch(
+                isRecommended: _mode == _CourseMode.recommended,
+                onRecommended: () => _onModeChanged(_CourseMode.recommended),
+                onCustom: () => _onModeChanged(_CourseMode.custom),
               ),
-              Expanded(
-                child: _mode == _CourseMode.recommended
-                    ? _buildRecommendedBody()
-                    : _buildCustomBody(),
-              ),
-            ],
+            ),
           ),
           if (_isConfirmingCourse)
             const ColoredBox(
@@ -586,27 +635,12 @@ class _CourseSelectionScreenState extends State<CourseSelectionScreen> {
     );
   }
 
-  Widget _buildModeSwitch() {
-    return Row(
-      children: [
-        Expanded(
-          child: _ModeChip(
-            label: '추천 코스',
-            isSelected: _mode == _CourseMode.recommended,
-            onTap: () => _onModeChanged(_CourseMode.recommended),
-          ),
-        ),
-        const SizedBox(width: ChaerokSpacing.sm),
-        Expanded(
-          child: _ModeChip(
-            label: '직접 만들기',
-            isSelected: _mode == _CourseMode.custom,
-            onTap: () => _onModeChanged(_CourseMode.custom),
-          ),
-        ),
-      ],
-    );
-  }
+  // ─────────────────────────────────────────────────────────────────────
+  // 추천 코스 (Figma C-03′)
+  // ─────────────────────────────────────────────────────────────────────
+
+  /// 하단 확정 바 높이(버튼 56 + 위아래 여백). 안전 영역은 따로 더한다.
+  static const double _confirmBarHeight = 56 + ChaerokSpacing.md * 2;
 
   Widget _buildRecommendedBody() {
     if (_isLoading) {
@@ -644,50 +678,52 @@ class _CourseSelectionScreenState extends State<CourseSelectionScreen> {
     }
 
     final selectedCourse = _courses[_selectedCourseIndex];
-    return Column(
+    final safeBottom = MediaQuery.paddingOf(context).bottom;
+    // 지도는 화면 전체에 깔고, 카드·확정 바가 덮는 높이를 지도에 알려
+    // 코스를 맞출 때 마커가 그 아래로 숨지 않게 한다.
+    final coveredHeight =
+        _confirmBarHeight +
+        safeBottom +
+        RecommendedCourseCarousel.height +
+        ChaerokSpacing.md +
+        ChaerokSpacing.sm;
+    return Stack(
       children: [
-        Expanded(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(
-              ChaerokSpacing.md,
-              ChaerokSpacing.sm,
-              ChaerokSpacing.md,
-              ChaerokSpacing.sm,
-            ),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(ChaerokRadius.lg),
-              child: _withMapOverlay(
-                _buildCourseMap(selectedCourse),
-                selectedCourse.places,
-                _focusedPlaceOrder,
-              ),
-            ),
-          ),
+        Positioned.fill(
+          child: _buildCourseMap(selectedCourse, bottomInset: coveredHeight),
         ),
-        if (!_isMapExpanded)
-          RecommendedCourseCarousel(
-            courses: _courses,
-            selectedIndex: _selectedCourseIndex,
-            focusedPlaceOrder: _focusedPlaceOrder,
-            onPageChanged: _onCoursePageChanged,
-            onPlaceTap: _onFocusPlace,
-          ),
-        Container(
-          padding: const EdgeInsets.all(ChaerokSpacing.md),
-          child: SafeArea(
-            top: false,
-            child: ChaerokButton(
-              text: '이 코스로 시작하기',
-              isLoading: _isConfirmingCourse,
-              onPressed: () => _onCourseSelected(selectedCourse),
-            ),
+        Positioned(
+          left: 0,
+          right: 0,
+          bottom: 0,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (_courses.length > 1)
+                _PageDots(count: _courses.length, index: _selectedCourseIndex),
+              const SizedBox(height: ChaerokSpacing.xxs),
+              RecommendedCourseCarousel(
+                courses: _courses,
+                selectedIndex: _selectedCourseIndex,
+                focusedPlaceOrder: _focusedPlaceOrder,
+                onPageChanged: _onCoursePageChanged,
+                onPlaceTap: _onFocusPlace,
+              ),
+              _ConfirmBar(
+                child: ChaerokButton(
+                  text: '이 코스로 시작하기',
+                  isLoading: _isConfirmingCourse,
+                  onPressed: () => _onCourseSelected(selectedCourse),
+                ),
+              ),
+            ],
           ),
         ),
       ],
     );
   }
 
-  Widget _buildCourseMap(CourseResponse course) {
+  Widget _buildCourseMap(CourseResponse course, {double bottomInset = 0}) {
     final builder = widget.debugMapBuilder;
     if (builder != null) {
       return builder(context, course.places, _focusedPlaceOrder, _onFocusPlace);
@@ -696,108 +732,52 @@ class _CourseSelectionScreenState extends State<CourseSelectionScreen> {
       places: course.places,
       focusOrder: _focusedPlaceOrder,
       onMarkerTap: _onFocusPlace,
+      bottomInset: bottomInset,
     );
   }
+
+  // ─────────────────────────────────────────────────────────────────────
+  // 직접 만들기 (Figma C-04′)
+  // ─────────────────────────────────────────────────────────────────────
 
   Widget _buildCustomBody() {
-    return Column(
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(
-            ChaerokSpacing.md,
-            ChaerokSpacing.sm,
-            ChaerokSpacing.md,
-            0,
-          ),
-          child: _buildSourceSwitch(),
-        ),
-        if (_customSource == _CustomPlaceSource.search)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(
-              ChaerokSpacing.md,
-              ChaerokSpacing.sm,
-              ChaerokSpacing.md,
-              0,
-            ),
-            child: _buildSearchField(),
-          ),
-        // 키보드가 올라오면(검색 입력 중) 목록 공간을 지키기 위해 지도를 접는다.
-        if (MediaQuery.of(context).viewInsets.bottom == 0)
-          Expanded(
-            flex: 2,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(
-                ChaerokSpacing.md,
-                ChaerokSpacing.sm,
-                ChaerokSpacing.md,
-                0,
-              ),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(ChaerokRadius.lg),
-                child: _withMapOverlay(
-                  _buildCustomMap(),
-                  _selectedMapPlaces,
-                  _customFocusOrder,
-                ),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final height = constraints.maxHeight;
+        _sheetBodyHeight = height <= 0 ? 1 : height;
+        _sheetMinSize = (_sheetCollapsedHeight / _sheetBodyHeight).clamp(
+          0.3,
+          0.9,
+        );
+        _sheetMaxSize = (_sheetExpandedHeight / _sheetBodyHeight).clamp(
+          _sheetMinSize,
+          0.92,
+        );
+        return Stack(
+          children: [
+            // 지도는 화면 전체에 깔고, 접힌 시트가 덮는 높이를 지도에 알린다.
+            // 시트를 펼치면 목록을 보는 중이므로 카메라는 다시 맞추지 않는다.
+            Positioned.fill(
+              child: _buildCustomMap(
+                bottomInset: _sheetMinSize * _sheetBodyHeight,
               ),
             ),
-          ),
-        if (!_isMapExpanded) ...[
-          Expanded(flex: 3, child: _buildSourceList()),
-          _buildSelectedPreview(),
-        ],
-        _buildConfirmFooter(),
-      ],
+            DraggableScrollableSheet(
+              controller: _sheetController,
+              initialChildSize: _sheetMinSize,
+              minChildSize: _sheetMinSize,
+              maxChildSize: _sheetMaxSize,
+              snap: true,
+              builder: (context, scrollController) =>
+                  _buildCustomSheet(scrollController),
+            ),
+          ],
+        );
+      },
     );
   }
 
-  /// 지도 우상단에 "크게 보기/작게 보기" 버튼을 얹는다. 지도가 화면에 붙박이로
-  /// 작게만 보이지 않도록 아래 영역을 접어 지도를 넓힌다.
-  /// 마커를 눌러 강조된 장소가 있으면 지도 하단에 장소 정보 카드를 함께 보여준다.
-  Widget _withMapOverlay(
-    Widget map,
-    List<CoursePlaceResponse> places,
-    int? focusOrder,
-  ) {
-    final focused =
-        focusOrder != null && focusOrder >= 1 && focusOrder <= places.length
-        ? places[focusOrder - 1]
-        : null;
-    return Stack(
-      children: [
-        Positioned.fill(child: map),
-        if (focused != null)
-          Positioned(
-            left: ChaerokSpacing.xs,
-            right: ChaerokSpacing.xs,
-            bottom: ChaerokSpacing.xs,
-            child: _MapPlaceInfoCard(place: focused, order: focusOrder!),
-          ),
-        Positioned(
-          top: ChaerokSpacing.xs,
-          right: ChaerokSpacing.xs,
-          child: Material(
-            color: ChaerokColors.surface,
-            shape: const CircleBorder(),
-            elevation: 1,
-            child: IconButton(
-              tooltip: _isMapExpanded ? '지도 작게 보기' : '지도 크게 보기',
-              icon: Icon(
-                _isMapExpanded
-                    ? Icons.close_fullscreen_rounded
-                    : Icons.open_in_full_rounded,
-                size: 20,
-                color: ChaerokColors.primary,
-              ),
-              onPressed: () => setState(() => _isMapExpanded = !_isMapExpanded),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildCustomMap() {
+  Widget _buildCustomMap({double bottomInset = 0}) {
     final builder = widget.debugMapBuilder;
     if (builder != null && _selectedMapPlaces.isNotEmpty) {
       return builder(
@@ -814,51 +794,96 @@ class _CourseSelectionScreenState extends State<CourseSelectionScreen> {
         focusOrder: _customFocusOrder,
         onMarkerTap: _onFocusCustomPlace,
         emptyMessage: '아래에서 장소를 고르면\n지도에 순서대로 표시돼요',
+        bottomInset: bottomInset,
       ),
     );
   }
 
-  Widget _buildSourceSwitch() {
-    return Row(
-      children: [
-        for (final source in _CustomPlaceSource.values) ...[
-          if (source != _CustomPlaceSource.values.first)
-            const SizedBox(width: ChaerokSpacing.xs),
-          Expanded(
-            child: ChoiceChip(
-              // 세 칩이 한 줄을 나눠 쓰므로 체크 아이콘과 기본 패딩을 빼고, 좁은
-              // 화면에서도 라벨이 잘리지 않게 한다("관광지 목록"이 가장 길다).
-              label: SizedBox(
-                width: double.infinity,
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(_sourceLabel(source), maxLines: 1),
-                ),
-              ),
-              showCheckmark: false,
-              labelPadding: EdgeInsets.zero,
-              padding: const EdgeInsets.symmetric(
-                horizontal: ChaerokSpacing.xs,
-              ),
-              selected: _customSource == source,
-              onSelected: (_) => setState(() => _customSource = source),
-              selectedColor: ChaerokColors.primary,
-              backgroundColor: ChaerokColors.sageLight,
-              labelStyle: ChaerokTypography.bodyMedium.copyWith(
-                color: _customSource == source
-                    ? ChaerokColors.surface
-                    : ChaerokColors.primaryDark,
-              ),
-              side: BorderSide.none,
-            ),
+  Widget _buildCustomSheet(ScrollController scrollController) {
+    return DecoratedBox(
+      decoration: const BoxDecoration(
+        color: ChaerokColors.surface,
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(ChaerokSpacing.lg),
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Color(0x24324D3E),
+            blurRadius: 18,
+            offset: Offset(0, -4),
           ),
         ],
-      ],
+      ),
+      child: SafeArea(
+        top: false,
+        child: Column(
+          children: [
+            // 손잡이와 헤더를 끌어 시트를 접고 펼친다. 목록을 스크롤해도 펼쳐진다.
+            GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onVerticalDragUpdate: _onSheetDragUpdate,
+              onVerticalDragEnd: _onSheetDragEnd,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  ChaerokSpacing.md,
+                  ChaerokSpacing.xs,
+                  ChaerokSpacing.md,
+                  0,
+                ),
+                child: Column(
+                  children: [
+                    Container(
+                      width: 40,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: ChaerokColors.border,
+                        borderRadius: BorderRadius.circular(ChaerokRadius.full),
+                      ),
+                    ),
+                    const SizedBox(height: ChaerokSpacing.sm),
+                    Row(
+                      children: [
+                        Text(
+                          '장소 담기',
+                          style: ChaerokTypography.bodyMedium.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const Spacer(),
+                        for (final source in _CustomPlaceSource.values) ...[
+                          const SizedBox(width: 6),
+                          _SourceChip(
+                            label: _sourceLabel(source),
+                            isSelected: _customSource == source,
+                            onTap: () => _onSourceSelected(source),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            if (_customSource == _CustomPlaceSource.search)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  ChaerokSpacing.md,
+                  ChaerokSpacing.sm,
+                  ChaerokSpacing.md,
+                  0,
+                ),
+                child: _buildSearchField(),
+              ),
+            Expanded(child: _buildSourceList(scrollController)),
+            _buildCustomFooter(),
+          ],
+        ),
+      ),
     );
   }
 
   String _sourceLabel(_CustomPlaceSource source) => switch (source) {
-    _CustomPlaceSource.region => '관광지 목록',
+    _CustomPlaceSource.region => '관광지',
     _CustomPlaceSource.search => '검색',
     _CustomPlaceSource.bookmark => '북마크',
   };
@@ -874,7 +899,7 @@ class _CourseSelectionScreenState extends State<CourseSelectionScreen> {
         hintText: '장소 검색',
         prefixIcon: const Icon(Icons.search, size: 20),
         filled: true,
-        fillColor: ChaerokColors.surface,
+        fillColor: ChaerokColors.background,
         contentPadding: const EdgeInsets.symmetric(vertical: ChaerokSpacing.sm),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(ChaerokRadius.md),
@@ -884,15 +909,17 @@ class _CourseSelectionScreenState extends State<CourseSelectionScreen> {
     );
   }
 
-  Widget _buildSourceList() {
+  Widget _buildSourceList(ScrollController scrollController) {
     return switch (_customSource) {
-      _CustomPlaceSource.region => _buildRegionPlacesList(),
-      _CustomPlaceSource.search => _buildSearchResultsList(),
-      _CustomPlaceSource.bookmark => _buildBookmarkedPlacesList(),
+      _CustomPlaceSource.region => _buildRegionPlacesList(scrollController),
+      _CustomPlaceSource.search => _buildSearchResultsList(scrollController),
+      _CustomPlaceSource.bookmark => _buildBookmarkedPlacesList(
+        scrollController,
+      ),
     };
   }
 
-  Widget _buildRegionPlacesList() {
+  Widget _buildRegionPlacesList(ScrollController scrollController) {
     if (_isLoadingRegionPlaces) {
       return const Center(child: ChaerokLoadingIndicator());
     }
@@ -918,20 +945,25 @@ class _CourseSelectionScreenState extends State<CourseSelectionScreen> {
     }
     return _buildPlacePickerList(
       _regionPlaces,
+      scrollController,
       emptyLabel: '이 지역의 관광지 정보가 없어요',
     );
   }
 
-  Widget _buildSearchResultsList() {
+  Widget _buildSearchResultsList(ScrollController scrollController) {
     if (_searchKeyword.isEmpty) {
       return const Center(
         child: Text('장소를 검색해 보세요', style: ChaerokTypography.bodyMedium),
       );
     }
-    return _buildPlacePickerList(_searchResults, emptyLabel: '검색 결과가 없어요');
+    return _buildPlacePickerList(
+      _searchResults,
+      scrollController,
+      emptyLabel: '검색 결과가 없어요',
+    );
   }
 
-  Widget _buildBookmarkedPlacesList() {
+  Widget _buildBookmarkedPlacesList(ScrollController scrollController) {
     if (_bookmarkedPlacesError != null) {
       return Center(
         child: Column(
@@ -979,7 +1011,11 @@ class _CourseSelectionScreenState extends State<CourseSelectionScreen> {
     }
 
     if (excludedCount == 0) {
-      return _buildPlacePickerList(usable, emptyLabel: '북마크한 장소가 없어요');
+      return _buildPlacePickerList(
+        usable,
+        scrollController,
+        emptyLabel: '북마크한 장소가 없어요',
+      );
     }
 
     return Column(
@@ -997,14 +1033,19 @@ class _CourseSelectionScreenState extends State<CourseSelectionScreen> {
           ),
         ),
         Expanded(
-          child: _buildPlacePickerList(usable, emptyLabel: '북마크한 장소가 없어요'),
+          child: _buildPlacePickerList(
+            usable,
+            scrollController,
+            emptyLabel: '북마크한 장소가 없어요',
+          ),
         ),
       ],
     );
   }
 
   Widget _buildPlacePickerList(
-    List<ExplorePlace> places, {
+    List<ExplorePlace> places,
+    ScrollController scrollController, {
     required String emptyLabel,
   }) {
     if (places.isEmpty) {
@@ -1012,10 +1053,13 @@ class _CourseSelectionScreenState extends State<CourseSelectionScreen> {
         child: Text(emptyLabel, style: ChaerokTypography.bodyMedium),
       );
     }
-    return ListView.separated(
-      padding: const EdgeInsets.all(ChaerokSpacing.md),
+    return ListView.builder(
+      controller: scrollController,
+      padding: const EdgeInsets.symmetric(
+        horizontal: ChaerokSpacing.md,
+        vertical: ChaerokSpacing.xs,
+      ),
       itemCount: places.length,
-      separatorBuilder: (_, _) => const SizedBox(height: ChaerokSpacing.xs),
       itemBuilder: (context, index) {
         final place = places[index];
         return _PlacePickerTile(
@@ -1027,65 +1071,92 @@ class _CourseSelectionScreenState extends State<CourseSelectionScreen> {
     );
   }
 
-  Widget _buildSelectedPreview() {
-    if (_selectedPlaces.isEmpty) return const SizedBox.shrink();
+  /// 담은 장소 칩과 확정 버튼. 시트를 접어도 펼쳐도 항상 아래에 고정된다.
+  Widget _buildCustomFooter() {
+    final count = _selectedPlaces.length;
     return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: ChaerokSpacing.md,
-        vertical: ChaerokSpacing.sm,
+      padding: const EdgeInsets.fromLTRB(
+        ChaerokSpacing.md,
+        ChaerokSpacing.sm,
+        ChaerokSpacing.md,
+        ChaerokSpacing.md,
       ),
       decoration: const BoxDecoration(
         border: Border(top: BorderSide(color: ChaerokColors.border)),
       ),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            '선택한 장소 (${_selectedPlaces.length}/$_maxCustomCoursePlaces)',
-            style: ChaerokTypography.caption.copyWith(
-              color: ChaerokColors.textSecondary,
-            ),
+          _SelectedPlacesTray(
+            places: _selectedPlaces,
+            maxCount: _maxCustomCoursePlaces,
+            focusedOrder: _customFocusOrder,
+            onTap: _onFocusCustomPlace,
+            onRemove: _onTogglePlace,
+            onReorder: _onReorderSelected,
           ),
-          const SizedBox(height: ChaerokSpacing.xs),
-          for (final (index, place) in _selectedPlaces.indexed)
-            _SelectedPlaceRow(
-              order: index + 1,
-              place: place,
-              isFocused: _customFocusOrder == index + 1,
-              onTap: () => _onFocusCustomPlace(index + 1),
-              canMoveUp: index > 0,
-              canMoveDown: index < _selectedPlaces.length - 1,
-              onMoveUp: () => _onMoveSelected(index, -1),
-              onMoveDown: () => _onMoveSelected(index, 1),
-              onRemove: () => _onTogglePlace(place),
-            ),
+          const SizedBox(height: ChaerokSpacing.sm),
+          ChaerokButton(
+            text: count == 0
+                ? '이 장소들로 코스 만들기'
+                : '이 장소들로 코스 만들기 ($count/$_maxCustomCoursePlaces)',
+            isEnabled: count > 0,
+            isLoading: _isCreatingCustomCourse,
+            onPressed: _onConfirmCustomCourse,
+          ),
         ],
-      ),
-    );
-  }
-
-  Widget _buildConfirmFooter() {
-    return Container(
-      padding: const EdgeInsets.all(ChaerokSpacing.md),
-      decoration: const BoxDecoration(
-        color: ChaerokColors.surface,
-        border: Border(top: BorderSide(color: ChaerokColors.border)),
-      ),
-      child: SafeArea(
-        top: false,
-        child: ChaerokButton(
-          text: '이 장소들로 코스 만들기',
-          isEnabled: _selectedPlaces.isNotEmpty,
-          isLoading: _isCreatingCustomCourse,
-          onPressed: _onConfirmCustomCourse,
-        ),
       ),
     );
   }
 }
 
-class _ModeChip extends StatelessWidget {
-  const _ModeChip({
+/// 지도 위에 떠 있는 「추천 코스 / 직접 만들기」 전환 탭.
+class _FloatingModeSwitch extends StatelessWidget {
+  const _FloatingModeSwitch({
+    required this.isRecommended,
+    required this.onRecommended,
+    required this.onCustom,
+  });
+
+  final bool isRecommended;
+  final VoidCallback onRecommended;
+  final VoidCallback onCustom;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 240,
+      padding: const EdgeInsets.all(ChaerokSpacing.xxs),
+      decoration: BoxDecoration(
+        color: ChaerokColors.surface,
+        borderRadius: BorderRadius.circular(ChaerokRadius.full),
+        border: Border.all(color: ChaerokColors.border),
+        boxShadow: ChaerokShadows.floating,
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: _ModeSegment(
+              label: '추천 코스',
+              isSelected: isRecommended,
+              onTap: onRecommended,
+            ),
+          ),
+          const SizedBox(width: ChaerokSpacing.xxs),
+          Expanded(
+            child: _ModeSegment(
+              label: '직접 만들기',
+              isSelected: !isRecommended,
+              onTap: onCustom,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ModeSegment extends StatelessWidget {
+  const _ModeSegment({
     required this.label,
     required this.isSelected,
     required this.onTap,
@@ -1098,20 +1169,19 @@ class _ModeChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: isSelected ? ChaerokColors.primary : ChaerokColors.sageLight,
-      borderRadius: BorderRadius.circular(ChaerokRadius.md),
+      color: isSelected ? ChaerokColors.primaryDark : Colors.transparent,
+      shape: const StadiumBorder(),
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(ChaerokRadius.md),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: ChaerokSpacing.sm),
+        customBorder: const StadiumBorder(),
+        child: SizedBox(
+          height: 36,
           child: Center(
             child: Text(
               label,
-              style: ChaerokTypography.bodyMedium.copyWith(
-                color: isSelected
-                    ? ChaerokColors.surface
-                    : ChaerokColors.primaryDark,
+              style: ChaerokTypography.caption.copyWith(
+                color: isSelected ? Colors.white : ChaerokColors.textSecondary,
+                fontWeight: isSelected ? FontWeight.w700 : FontWeight.w400,
               ),
             ),
           ),
@@ -1121,7 +1191,97 @@ class _ModeChip extends StatelessWidget {
   }
 }
 
-/// 관광지 목록·검색·북마크 공통 장소 피커 항목. 선택 순서를 배지로 보여준다.
+/// 추천 코스 카드의 현재 위치 표시.
+class _PageDots extends StatelessWidget {
+  const _PageDots({required this.count, required this.index});
+
+  final int count;
+  final int index;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (var i = 0; i < count; i++)
+          AnimatedContainer(
+            duration: const Duration(milliseconds: 200),
+            margin: const EdgeInsets.symmetric(horizontal: 3),
+            width: i == index ? 16 : 6,
+            height: 6,
+            decoration: BoxDecoration(
+              color: i == index
+                  ? ChaerokColors.primaryDark
+                  : ChaerokColors.border,
+              borderRadius: BorderRadius.circular(ChaerokRadius.full),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// 지도·카드와 겹치지 않는 하단 고정 확정 바.
+class _ConfirmBar extends StatelessWidget {
+  const _ConfirmBar({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(ChaerokSpacing.md),
+      decoration: const BoxDecoration(
+        color: ChaerokColors.surface,
+        border: Border(top: BorderSide(color: ChaerokColors.border)),
+      ),
+      child: SafeArea(top: false, child: child),
+    );
+  }
+}
+
+/// 시트 헤더의 목록 소스 칩(관광지 · 검색 · 북마크).
+class _SourceChip extends StatelessWidget {
+  const _SourceChip({
+    required this.label,
+    required this.isSelected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool isSelected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: isSelected ? ChaerokColors.primaryDark : ChaerokColors.sageLight,
+      shape: const StadiumBorder(),
+      child: InkWell(
+        onTap: onTap,
+        customBorder: const StadiumBorder(),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 32),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: ChaerokSpacing.sm),
+            child: Center(
+              widthFactor: 1,
+              child: Text(
+                label,
+                style: ChaerokTypography.caption.copyWith(
+                  color: isSelected ? Colors.white : ChaerokColors.primaryDark,
+                  fontWeight: isSelected ? FontWeight.w700 : FontWeight.w400,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 관광지 목록·검색·북마크 공통 장소 행. 담으면 순번을, 아니면 「+」를 보여 준다.
 class _PlacePickerTile extends StatelessWidget {
   const _PlacePickerTile({
     required this.place,
@@ -1135,22 +1295,39 @@ class _PlacePickerTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isSelected = selectedOrder != null;
+    final order = selectedOrder;
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(ChaerokRadius.md),
-      child: Container(
-        padding: const EdgeInsets.all(ChaerokSpacing.md),
-        decoration: BoxDecoration(
-          color: isSelected ? ChaerokColors.sageLight : ChaerokColors.surface,
-          borderRadius: BorderRadius.circular(ChaerokRadius.md),
-          border: Border.all(
-            color: isSelected ? ChaerokColors.primary : ChaerokColors.border,
-          ),
-        ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 10),
         child: Row(
           children: [
-            _SelectionBadge(order: selectedOrder),
+            Container(
+              width: 26,
+              height: 26,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: order != null ? ChaerokColors.primaryDark : null,
+                border: order != null
+                    ? null
+                    : Border.all(color: ChaerokColors.border, width: 1.5),
+              ),
+              child: order != null
+                  ? Text(
+                      '$order',
+                      style: ChaerokTypography.caption.copyWith(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    )
+                  : const Icon(
+                      Icons.add,
+                      size: 16,
+                      color: ChaerokColors.textSecondary,
+                    ),
+            ),
             const SizedBox(width: ChaerokSpacing.sm),
             Expanded(
               child: Column(
@@ -1161,7 +1338,13 @@ class _PlacePickerTile extends StatelessWidget {
                       Flexible(
                         child: Text(
                           place.title,
-                          style: ChaerokTypography.bodyMedium,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: ChaerokTypography.bodyMedium.copyWith(
+                            fontWeight: order != null
+                                ? FontWeight.w700
+                                : FontWeight.w400,
+                          ),
                         ),
                       ),
                       if (place.isHeritageModeEligible) ...[
@@ -1187,160 +1370,178 @@ class _PlacePickerTile extends StatelessWidget {
   }
 }
 
-class _SelectionBadge extends StatelessWidget {
-  const _SelectionBadge({required this.order});
+/// 확정 버튼 위 「담은 장소」 한 줄 칩. 길게 눌러 끌면 순서가 바뀌고, 칩을
+/// 누르면 지도에서 그 장소를 강조하며, ×로 뺀다. 남은 자리는 점선 칩으로 보여 준다.
+class _SelectedPlacesTray extends StatelessWidget {
+  const _SelectedPlacesTray({
+    required this.places,
+    required this.maxCount,
+    required this.focusedOrder,
+    required this.onTap,
+    required this.onRemove,
+    required this.onReorder,
+  });
 
-  final int? order;
+  final List<ExplorePlace> places;
+  final int maxCount;
+  final int? focusedOrder;
+  final ValueChanged<int> onTap;
+  final ValueChanged<ExplorePlace> onRemove;
+  final ReorderCallback onReorder;
+
+  static const double _height = 34;
 
   @override
   Widget build(BuildContext context) {
-    final order = this.order;
-    return Container(
-      width: 24,
-      height: 24,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: order != null ? ChaerokColors.primary : Colors.transparent,
-        border: Border.all(
-          color: order != null ? ChaerokColors.primary : ChaerokColors.border,
-        ),
-      ),
-      child: order != null
-          ? Text(
-              '$order',
-              style: ChaerokTypography.caption.copyWith(
-                color: ChaerokColors.surface,
+    final remaining = maxCount - places.length;
+    final placeholder = _PlaceholderChip(
+      label: places.isEmpty
+          ? '장소를 담으면 여기에 순서대로 보여요 (최대 $maxCount곳)'
+          : '+ $remaining곳 더',
+    );
+    if (places.isEmpty) {
+      return SizedBox(
+        height: _height,
+        child: Align(alignment: Alignment.centerLeft, child: placeholder),
+      );
+    }
+    return SizedBox(
+      height: _height,
+      child: ReorderableListView.builder(
+        scrollDirection: Axis.horizontal,
+        buildDefaultDragHandles: false,
+        itemCount: places.length,
+        onReorder: onReorder,
+        footer: remaining > 0
+            ? Padding(
+                padding: const EdgeInsets.only(left: 6),
+                child: placeholder,
+              )
+            : null,
+        proxyDecorator: (child, index, animation) =>
+            Material(color: Colors.transparent, elevation: 4, child: child),
+        itemBuilder: (context, index) {
+          final place = places[index];
+          return ReorderableDelayedDragStartListener(
+            key: ValueKey(place.identityKey),
+            index: index,
+            child: Padding(
+              padding: EdgeInsets.only(left: index == 0 ? 0 : 6),
+              child: _SelectedPlaceChip(
+                order: index + 1,
+                title: place.title,
+                isFocused: focusedOrder == index + 1,
+                onTap: () => onTap(index + 1),
+                onRemove: () => onRemove(place),
               ),
-            )
-          : null,
+            ),
+          );
+        },
+      ),
     );
   }
 }
 
-/// 선택된 장소 미리보기의 한 행. 순서 변경(위/아래)과 제거를 제공한다.
-class _SelectedPlaceRow extends StatelessWidget {
-  const _SelectedPlaceRow({
+class _SelectedPlaceChip extends StatelessWidget {
+  const _SelectedPlaceChip({
     required this.order,
-    required this.place,
+    required this.title,
     required this.isFocused,
     required this.onTap,
-    required this.canMoveUp,
-    required this.canMoveDown,
-    required this.onMoveUp,
-    required this.onMoveDown,
     required this.onRemove,
   });
 
   final int order;
-  final ExplorePlace place;
+  final String title;
   final bool isFocused;
   final VoidCallback onTap;
-  final bool canMoveUp;
-  final bool canMoveDown;
-  final VoidCallback onMoveUp;
-  final VoidCallback onMoveDown;
   final VoidCallback onRemove;
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 2),
-      child: Row(
-        children: [
-          Expanded(
-            child: InkWell(
-              onTap: onTap,
-              child: Row(
-                children: [
-                  Text('$order.', style: ChaerokTypography.caption),
-                  const SizedBox(width: ChaerokSpacing.xs),
-                  Expanded(
-                    child: Text(
-                      place.title,
-                      style: ChaerokTypography.bodyMedium.copyWith(
-                        fontWeight: isFocused
-                            ? FontWeight.w700
-                            : FontWeight.w400,
-                      ),
-                      overflow: TextOverflow.ellipsis,
-                    ),
+    return Material(
+      color: ChaerokColors.sageLight,
+      shape: StadiumBorder(
+        side: BorderSide(
+          color: isFocused ? ChaerokColors.primaryDark : Colors.transparent,
+        ),
+      ),
+      child: InkWell(
+        onTap: onTap,
+        customBorder: const StadiumBorder(),
+        child: Padding(
+          padding: const EdgeInsets.only(left: 6),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 20,
+                height: 20,
+                alignment: Alignment.center,
+                decoration: const BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: ChaerokColors.primaryDark,
+                ),
+                child: Text(
+                  '$order',
+                  style: ChaerokTypography.caption.copyWith(
+                    fontSize: 11,
+                    color: Colors.white,
                   ),
-                ],
+                ),
               ),
-            ),
+              const SizedBox(width: 6),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 120),
+                child: Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: ChaerokTypography.caption.copyWith(
+                    color: ChaerokColors.primaryDark,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              IconButton(
+                tooltip: '빼기',
+                onPressed: onRemove,
+                visualDensity: VisualDensity.compact,
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                icon: const Icon(
+                  Icons.close,
+                  size: 14,
+                  color: ChaerokColors.textSecondary,
+                ),
+              ),
+            ],
           ),
-          IconButton(
-            iconSize: 18,
-            visualDensity: VisualDensity.compact,
-            onPressed: canMoveUp ? onMoveUp : null,
-            icon: const Icon(Icons.arrow_upward),
-          ),
-          IconButton(
-            iconSize: 18,
-            visualDensity: VisualDensity.compact,
-            onPressed: canMoveDown ? onMoveDown : null,
-            icon: const Icon(Icons.arrow_downward),
-          ),
-          IconButton(
-            iconSize: 18,
-            visualDensity: VisualDensity.compact,
-            onPressed: onRemove,
-            icon: const Icon(Icons.close),
-          ),
-        ],
+        ),
       ),
     );
   }
 }
 
-/// 지도에서 선택한 장소의 순번, 이름, 관광 유형, 주소를 보여주는 카드.
-class _MapPlaceInfoCard extends StatelessWidget {
-  const _MapPlaceInfoCard({required this.place, required this.order});
+class _PlaceholderChip extends StatelessWidget {
+  const _PlaceholderChip({required this.label});
 
-  final CoursePlaceResponse place;
-  final int order;
+  final String label;
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: ChaerokColors.surface,
-      elevation: 2,
-      borderRadius: BorderRadius.circular(ChaerokRadius.md),
-      child: Padding(
-        padding: const EdgeInsets.all(ChaerokSpacing.sm),
-        child: Row(
-          children: [
-            CircleAvatar(
-              radius: 12,
-              backgroundColor: ChaerokColors.primary,
-              child: Text(
-                '$order',
-                style: ChaerokTypography.caption.copyWith(color: Colors.white),
-              ),
-            ),
-            const SizedBox(width: ChaerokSpacing.sm),
-            Expanded(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    place.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: ChaerokTypography.titleMedium,
-                  ),
-                  Text(
-                    '${place.categoryGroup} · ${place.address}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: ChaerokTypography.caption,
-                  ),
-                ],
-              ),
-            ),
-          ],
+    return Container(
+      height: 32,
+      padding: const EdgeInsets.symmetric(horizontal: 10),
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(ChaerokRadius.full),
+        border: Border.all(color: ChaerokColors.primary),
+      ),
+      child: Text(
+        label,
+        style: ChaerokTypography.caption.copyWith(
+          color: ChaerokColors.textSecondary,
         ),
       ),
     );
