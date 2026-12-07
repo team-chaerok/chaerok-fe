@@ -156,11 +156,12 @@ class _CourseCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: ChaerokSpacing.xs),
-          // 장소가 많거나 이름이 길어도 카드 밖으로 넘치지 않게 자른다.
+          // 장소가 많거나 이름이 길어도 카드 밖으로 넘치지 않게 자르고, 넘친
+          // 칩은 세로로 스크롤해 볼 수 있게 한다(좁은 화면·글자 확대 대비).
           Expanded(
             child: ClipRect(
               child: SingleChildScrollView(
-                physics: const NeverScrollableScrollPhysics(),
+                physics: const ClampingScrollPhysics(),
                 child: Wrap(
                   spacing: ChaerokSpacing.xxs,
                   runSpacing: 6,

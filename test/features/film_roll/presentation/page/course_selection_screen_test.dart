@@ -235,6 +235,16 @@ void main() {
       expect(find.byType(TextField), findsOneWidget);
     });
 
+    testWidgets('목록이 비어 있어도 검색 칩을 누르면 시트가 펼쳐진다', (tester) async {
+      await pumpCustom(tester);
+      final collapsedTop = tester.getTopLeft(find.text('장소 담기')).dy;
+
+      await tester.tap(find.text('검색'));
+      await tester.pumpAndSettle();
+
+      expect(tester.getTopLeft(find.text('장소 담기')).dy, lessThan(collapsedTop));
+    });
+
     testWidgets('선택한 장소를 제거하면 지도가 안내 문구로 돌아간다', (tester) async {
       await pumpCustom(tester, initial: explorePlace('공산성'));
 

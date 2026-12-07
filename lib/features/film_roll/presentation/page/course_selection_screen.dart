@@ -919,27 +919,42 @@ class _CourseSelectionScreenState extends State<CourseSelectionScreen> {
     };
   }
 
+  /// 시트 목록 자리의 안내(로딩·오류·빈 상태). 시트의 [scrollController]를
+  /// 쓰는 스크롤 뷰로 감싸야 목록이 없을 때도 시트를 끌어 접고 펼칠 수 있다.
+  Widget _sheetMessage(ScrollController scrollController, Widget child) {
+    return CustomScrollView(
+      controller: scrollController,
+      slivers: [SliverFillRemaining(hasScrollBody: false, child: child)],
+    );
+  }
+
   Widget _buildRegionPlacesList(ScrollController scrollController) {
     if (_isLoadingRegionPlaces) {
-      return const Center(child: ChaerokLoadingIndicator());
+      return _sheetMessage(
+        scrollController,
+        const Center(child: ChaerokLoadingIndicator()),
+      );
     }
     if (_regionPlacesError != null) {
-      return Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              _regionPlacesError!,
-              style: ChaerokTypography.bodyMedium.copyWith(
-                color: ChaerokColors.error,
+      return _sheetMessage(
+        scrollController,
+        Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                _regionPlacesError!,
+                style: ChaerokTypography.bodyMedium.copyWith(
+                  color: ChaerokColors.error,
+                ),
               ),
-            ),
-            const SizedBox(height: ChaerokSpacing.sm),
-            TextButton(
-              onPressed: _loadRegionPlaces,
-              child: const Text('다시 시도'),
-            ),
-          ],
+              const SizedBox(height: ChaerokSpacing.sm),
+              TextButton(
+                onPressed: _loadRegionPlaces,
+                child: const Text('다시 시도'),
+              ),
+            ],
+          ),
         ),
       );
     }
@@ -952,8 +967,11 @@ class _CourseSelectionScreenState extends State<CourseSelectionScreen> {
 
   Widget _buildSearchResultsList(ScrollController scrollController) {
     if (_searchKeyword.isEmpty) {
-      return const Center(
-        child: Text('장소를 검색해 보세요', style: ChaerokTypography.bodyMedium),
+      return _sheetMessage(
+        scrollController,
+        const Center(
+          child: Text('장소를 검색해 보세요', style: ChaerokTypography.bodyMedium),
+        ),
       );
     }
     return _buildPlacePickerList(
@@ -965,22 +983,25 @@ class _CourseSelectionScreenState extends State<CourseSelectionScreen> {
 
   Widget _buildBookmarkedPlacesList(ScrollController scrollController) {
     if (_bookmarkedPlacesError != null) {
-      return Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              _bookmarkedPlacesError!,
-              style: ChaerokTypography.bodyMedium.copyWith(
-                color: ChaerokColors.error,
+      return _sheetMessage(
+        scrollController,
+        Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                _bookmarkedPlacesError!,
+                style: ChaerokTypography.bodyMedium.copyWith(
+                  color: ChaerokColors.error,
+                ),
               ),
-            ),
-            const SizedBox(height: ChaerokSpacing.sm),
-            TextButton(
-              onPressed: _loadBookmarkedPlaces,
-              child: const Text('다시 시도'),
-            ),
-          ],
+              const SizedBox(height: ChaerokSpacing.sm),
+              TextButton(
+                onPressed: _loadBookmarkedPlaces,
+                child: const Text('다시 시도'),
+              ),
+            ],
+          ),
         ),
       );
     }
@@ -999,13 +1020,16 @@ class _CourseSelectionScreenState extends State<CourseSelectionScreen> {
     // canBuildCourse가 false라 조용히 제외되는데, 그러면 실제로는 북마크가
     // 있는데도 "없어요"만 보여 사용자가 원인을 알 수 없다. 제외된 개수를 알린다.
     if (usable.isEmpty) {
-      return Center(
-        child: Text(
-          excludedCount > 0
-              ? '코스에 사용할 수 없는 북마크 $excludedCount곳은 다시 북마크해 주세요'
-              : '북마크한 장소가 없어요',
-          textAlign: TextAlign.center,
-          style: ChaerokTypography.bodyMedium,
+      return _sheetMessage(
+        scrollController,
+        Center(
+          child: Text(
+            excludedCount > 0
+                ? '코스에 사용할 수 없는 북마크 $excludedCount곳은 다시 북마크해 주세요'
+                : '북마크한 장소가 없어요',
+            textAlign: TextAlign.center,
+            style: ChaerokTypography.bodyMedium,
+          ),
         ),
       );
     }
@@ -1049,8 +1073,9 @@ class _CourseSelectionScreenState extends State<CourseSelectionScreen> {
     required String emptyLabel,
   }) {
     if (places.isEmpty) {
-      return Center(
-        child: Text(emptyLabel, style: ChaerokTypography.bodyMedium),
+      return _sheetMessage(
+        scrollController,
+        Center(child: Text(emptyLabel, style: ChaerokTypography.bodyMedium)),
       );
     }
     return ListView.builder(
