@@ -31,6 +31,9 @@ import 'package:url_launcher/url_launcher.dart';
 
 const _tag = 'PlaceDetailSheet';
 
+/// 서버가 내려주는 TourAPI 장소 source 값([ExplorePlace]와 같다).
+const _tourApiSource = 'TOUR_API';
+
 /// 카테고리 그룹 한글 라벨(해시태그·추천 문구 생성에 쓴다).
 const Map<PlaceCategoryGroup, String> _groupLabels = {
   PlaceCategoryGroup.tourism: '관광지',
@@ -116,6 +119,13 @@ class PlaceDetailSheetPlace {
 
   factory PlaceDetailSheetPlace.fromFilmRollPlace(FilmRollPlace place) {
     final categoryGroup = resolvePlaceCategoryGroup(place.category);
+    // 필름롤 장소는 원본 source(TOUR_API/KAKAO 등)를 보관하지 않는다. 다만
+    // 서버는 TourAPI 장소에만 heritage=true를 주므로, 유적지면 출처가 TourAPI이고
+    // externalPlaceId가 곧 tourContentId다. 이때는 탐색 모드와 같은
+    // source·identityKey로 북마크해 「이 장소로 코스 만들기」에도 쓸 수 있게 한다.
+    final tourContentId = place.externalPlaceId;
+    final isKnownTourApi =
+        place.heritage && tourContentId != null && tourContentId.isNotEmpty;
     return PlaceDetailSheetPlace(
       name: place.name,
       address: place.address,
@@ -123,12 +133,12 @@ class PlaceDetailSheetPlace {
       longitude: place.longitude,
       categoryGroup: categoryGroup,
       categoryDetail: PlaceCategoryDetail.fromWire(place.category),
-      // 필름롤 장소는 탐색 모드처럼 원본 source(TOUR_API/KAKAO 등)를 보관하지
-      // 않는다 — 북마크의 canBuildCourse(커스텀 코스 생성용)는 이 경로에서
-      // 쓰지 않으므로 빈 문자열로 둔다.
-      bookmarkSource: '',
+      // 출처를 모르면 빈 문자열로 두고, 시트는 저장 수단을 숨긴다.
+      bookmarkSource: isKnownTourApi ? _tourApiSource : '',
       bookmarkCategoryGroupWire: categoryGroup.wireValue,
-      identityKey: place.serverPlaceId != null
+      identityKey: isKnownTourApi
+          ? 'external:$_tourApiSource:$tourContentId'
+          : place.serverPlaceId != null
           ? 'place:${place.serverPlaceId}'
           : place.externalPlaceId != null
           ? 'filmroll-external:${place.externalPlaceId}'
@@ -239,6 +249,10 @@ class _PlaceDetailSheetState extends State<PlaceDetailSheet> {
   }
 
   String get _identityKey => widget.place.identityKey;
+
+  /// 출처(source)를 아는 장소만 북마크할 수 있다. 출처 없이 저장하면 코스
+  /// 만들기에 쓸 수 없는 북마크가 남는다.
+  bool get _canBookmark => widget.place.bookmarkSource.isNotEmpty;
 
   Future<void> _loadBookmarkState() async {
     final bookmarked = await BookmarkStore.instance.isBookmarked(_identityKey);
@@ -502,12 +516,11 @@ class _PlaceDetailSheetState extends State<PlaceDetailSheet> {
                               ),
                             ),
                           ),
-                          // 필름롤 코스 장소([PlaceDetailSheetPlace.fromFilmRollPlace])는
-                          // source를 모른다(bookmarkSource: ''). 이 상태로
-                          // 북마크하면 BookmarkedPlace.canBuildCourse가 항상
-                          // false가 돼, 나중에 "이 장소로 코스 만들기"가 조용히
-                          // 막힌다 — source를 알 때만 북마크 버튼을 보여준다.
-                          if (place.bookmarkSource.isNotEmpty)
+                          // source를 모르는 장소(bookmarkSource: '')를 북마크하면
+                          // BookmarkedPlace.canBuildCourse가 항상 false가 돼,
+                          // 나중에 "이 장소로 코스 만들기"가 조용히 막힌다 —
+                          // source를 알 때만 저장 수단(하트·저장하기)을 보여준다.
+                          if (_canBookmark)
                             IconButton(
                               onPressed: _isTogglingBookmark
                                   ? null
@@ -684,41 +697,43 @@ class _PlaceDetailSheetState extends State<PlaceDetailSheet> {
                         const SizedBox(height: ChaerokSpacing.xl),
                         Row(
                           children: [
-                            Expanded(
-                              child: OutlinedButton.icon(
-                                onPressed: _isTogglingBookmark
-                                    ? null
-                                    : _toggleBookmark,
-                                style: OutlinedButton.styleFrom(
-                                  foregroundColor: ChaerokColors.primaryDark,
-                                  backgroundColor: _isBookmarked
-                                      ? ChaerokColors.sageLight.withValues(
-                                          alpha: 0.55,
-                                        )
-                                      : Colors.white,
-                                  minimumSize: const Size(0, _actionHeight),
-                                  side: BorderSide(
-                                    color: _isBookmarked
-                                        ? ChaerokColors.primary
-                                        : ChaerokColors.border,
-                                  ),
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(
-                                      ChaerokRadius.lg,
+                            if (_canBookmark) ...[
+                              Expanded(
+                                child: OutlinedButton.icon(
+                                  onPressed: _isTogglingBookmark
+                                      ? null
+                                      : _toggleBookmark,
+                                  style: OutlinedButton.styleFrom(
+                                    foregroundColor: ChaerokColors.primaryDark,
+                                    backgroundColor: _isBookmarked
+                                        ? ChaerokColors.sageLight.withValues(
+                                            alpha: 0.55,
+                                          )
+                                        : Colors.white,
+                                    minimumSize: const Size(0, _actionHeight),
+                                    side: BorderSide(
+                                      color: _isBookmarked
+                                          ? ChaerokColors.primary
+                                          : ChaerokColors.border,
                                     ),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(
+                                        ChaerokRadius.lg,
+                                      ),
+                                    ),
+                                    textStyle: _actionTextStyle,
                                   ),
-                                  textStyle: _actionTextStyle,
+                                  icon: Icon(
+                                    _isBookmarked
+                                        ? Icons.bookmark
+                                        : Icons.bookmark_border,
+                                    size: 20,
+                                  ),
+                                  label: const Text('저장하기'),
                                 ),
-                                icon: Icon(
-                                  _isBookmarked
-                                      ? Icons.bookmark
-                                      : Icons.bookmark_border,
-                                  size: 20,
-                                ),
-                                label: const Text('저장하기'),
                               ),
-                            ),
-                            const SizedBox(width: ChaerokSpacing.xs),
+                              const SizedBox(width: ChaerokSpacing.xs),
+                            ],
                             Expanded(
                               child: ElevatedButton.icon(
                                 onPressed: _openDirections,
