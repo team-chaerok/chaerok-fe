@@ -153,4 +153,69 @@ void main() {
       expect(target.center!.title, 'A');
     });
   });
+
+  group('CourseMapCameraTarget.withBottomInset', () {
+    const a = CourseMapMarker(
+      title: 'A',
+      latitude: 36.46,
+      longitude: 127.10,
+      order: 1,
+    );
+    const b = CourseMapMarker(
+      title: 'B',
+      latitude: 36.44,
+      longitude: 127.14,
+      order: 2,
+    );
+
+    test('가리는 영역이 없으면 그대로다', () {
+      const target = CourseMapCameraTarget.fit([a, b]);
+
+      final adjusted = target.withBottomInset(viewHeight: 700, bottomInset: 0);
+
+      expect(adjusted.fitPoints, [a, b]);
+    });
+
+    test('전체 보기: 아래가 가려진 비율만큼 남쪽에 기준점을 더해 마커를 위로 올린다', () {
+      const target = CourseMapCameraTarget.fit([a, b]);
+
+      // 700 중 아래 350이 가려지면 보이는 영역(350)에 장소 범위(0.02도)가 들어가도록
+      // 같은 만큼(0.02도) 남쪽으로 넓힌다.
+      final adjusted = target.withBottomInset(
+        viewHeight: 700,
+        bottomInset: 350,
+      );
+
+      expect(adjusted.isFit, isTrue);
+      expect(adjusted.fitPoints.take(2), [a, b]);
+      final anchor = adjusted.fitPoints.last;
+      expect(anchor.latitude, closeTo(36.42, 1e-9));
+      expect(anchor.longitude, closeTo(127.12, 1e-9));
+    });
+
+    test('한 곳 비추기: 중심을 남쪽으로 옮겨 마커가 가려지지 않는 영역에 오게 한다', () {
+      const target = CourseMapCameraTarget.center(a);
+
+      final adjusted = target.withBottomInset(
+        viewHeight: 700,
+        bottomInset: 300,
+      );
+
+      expect(adjusted.isFit, isFalse);
+      expect(adjusted.center!.latitude, lessThan(a.latitude));
+      expect(adjusted.center!.longitude, a.longitude);
+      expect(adjusted.center!.order, a.order);
+    });
+
+    test('가려진 높이가 지도보다 커도 계산이 깨지지 않는다', () {
+      const target = CourseMapCameraTarget.fit([a, b]);
+
+      final adjusted = target.withBottomInset(
+        viewHeight: 300,
+        bottomInset: 500,
+      );
+
+      expect(adjusted.fitPoints.last.latitude.isFinite, isTrue);
+    });
+  });
 }

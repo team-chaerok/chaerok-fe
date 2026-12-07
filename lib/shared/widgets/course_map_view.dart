@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:chaerok/core/design_system/chaerok_colors.dart';
 import 'package:chaerok/core/design_system/chaerok_typography.dart';
@@ -86,6 +87,51 @@ class CourseMapCameraTarget {
     if (markers.length == 1) return CourseMapCameraTarget.center(markers.first);
     return CourseMapCameraTarget.fit(markers);
   }
+
+  /// 지도 아래쪽 [bottomInset]만큼이 카드·시트에 가려질 때, 마커가 보이는
+  /// 영역(위쪽)에 오도록 카메라 목표를 고친다. 지도 SDK의 맞춤 여백은 사방이
+  /// 같아서, 아래만 더 비우려면 목표 자체를 옮겨야 한다.
+  ///
+  /// - 전체 보기: 가려진 비율만큼 남쪽에 보이지 않는 기준점을 더해 맞춘다.
+  /// - 한 곳 비추기: 중심을 가려진 높이의 절반만큼 남쪽으로 옮긴다.
+  ///   [zoomLevel]에서 1px당 위도를 웹 메르카토르 기준으로 어림한다.
+  CourseMapCameraTarget withBottomInset({
+    required double viewHeight,
+    required double bottomInset,
+    int zoomLevel = 15,
+  }) {
+    if (bottomInset <= 0 || viewHeight <= 0) return this;
+    final visibleHeight = math.max(viewHeight - bottomInset, viewHeight / 4);
+
+    final focus = center;
+    if (focus != null) {
+      final degreesPerPixel =
+          360 /
+          (256 * math.pow(2, zoomLevel)) *
+          math.cos(focus.latitude * math.pi / 180);
+      return CourseMapCameraTarget.center(
+        CourseMapMarker(
+          title: focus.title,
+          latitude: focus.latitude - bottomInset / 2 * degreesPerPixel,
+          longitude: focus.longitude,
+          order: focus.order,
+        ),
+      );
+    }
+
+    final latitudes = fitPoints.map((m) => m.latitude);
+    final longitudes = fitPoints.map((m) => m.longitude);
+    final minLatitude = latitudes.reduce(math.min);
+    final span = math.max(latitudes.reduce(math.max) - minLatitude, 0.002);
+    final anchor = CourseMapMarker(
+      title: '',
+      latitude: minLatitude - span * bottomInset / visibleHeight,
+      longitude:
+          (longitudes.reduce(math.min) + longitudes.reduce(math.max)) / 2,
+      order: 0,
+    );
+    return CourseMapCameraTarget.fit([...fitPoints, anchor]);
+  }
 }
 
 /// 코스에 포함된 장소들을 카카오맵 위에 순번이 매겨진 마커와 이동 경로선으로
@@ -102,7 +148,12 @@ class CourseMapView extends StatefulWidget {
     this.focusOrder,
     this.onMarkerTap,
     this.emptyMessage = '지도에 표시할 위치 정보가 없어요',
+    this.bottomInset = 0,
   });
+
+  /// 지도 아래쪽에서 카드·시트에 가려지는 높이. 카메라를 맞출 때 마커가 이
+  /// 영역 밖(위쪽)에 오도록 한다.
+  final double bottomInset;
 
   /// 표시할 마커가 하나도 없을 때 지도 대신 보여줄 안내 문구.
   final String emptyMessage;
@@ -151,31 +202,47 @@ class _CourseMapViewState extends State<CourseMapView> {
       unawaited(_render());
     } else if (oldWidget.focusOrder != widget.focusOrder) {
       unawaited(_applyFocus());
+    } else if (oldWidget.bottomInset != widget.bottomInset) {
+      unawaited(_moveCamera(_controller!, _markers));
     }
   }
+
+  /// 지도 위젯의 실제 높이. [CourseMapView.bottomInset] 보정에 쓴다.
+  double _viewHeight = 0;
 
   @override
   Widget build(BuildContext context) {
     final markers = _markers;
 
     if (markers.isEmpty) {
-      return Center(
-        child: Text(
-          widget.emptyMessage,
-          textAlign: TextAlign.center,
-          style: ChaerokTypography.bodyMedium,
+      // 아래가 가려지면 안내 문구는 보이는 영역의 가운데에 둔다.
+      return Padding(
+        padding: EdgeInsets.only(bottom: widget.bottomInset),
+        child: Center(
+          child: Text(
+            widget.emptyMessage,
+            textAlign: TextAlign.center,
+            style: ChaerokTypography.bodyMedium,
+          ),
         ),
       );
     }
 
-    return KakaoMap(
-      option: KakaoMapOption(
-        position: LatLng(markers.first.latitude, markers.first.longitude),
-        zoomLevel: _singlePlaceZoomLevel,
-      ),
-      onMapReady: (controller) {
-        _controller = controller;
-        unawaited(_render());
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        _viewHeight = constraints.maxHeight.isFinite
+            ? constraints.maxHeight
+            : 0;
+        return KakaoMap(
+          option: KakaoMapOption(
+            position: LatLng(markers.first.latitude, markers.first.longitude),
+            zoomLevel: _singlePlaceZoomLevel,
+          ),
+          onMapReady: (controller) {
+            _controller = controller;
+            unawaited(_render());
+          },
+        );
       },
     );
   }
@@ -260,10 +327,15 @@ class _CourseMapViewState extends State<CourseMapView> {
     KakaoMapController controller,
     List<CourseMapMarker> markers,
   ) async {
-    final target = CourseMapCameraTarget.resolve(
-      markers,
-      focusOrder: widget.focusOrder,
-    );
+    final target =
+        CourseMapCameraTarget.resolve(
+          markers,
+          focusOrder: widget.focusOrder,
+        )?.withBottomInset(
+          viewHeight: _viewHeight,
+          bottomInset: widget.bottomInset,
+          zoomLevel: _singlePlaceZoomLevel,
+        );
     if (target == null) return;
 
     final update = target.isFit
