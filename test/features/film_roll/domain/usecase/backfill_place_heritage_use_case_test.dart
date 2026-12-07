@@ -8,12 +8,14 @@ class _StubFilmRollPlaceRepository implements FilmRollPlaceRepository {
 
   final List<FilmRollPlace> places;
   final List<String> markedHeritage = [];
+  bool failMark = false;
 
   @override
   Future<List<FilmRollPlace>> findByFilmRoll(String filmRollId) async => places;
 
   @override
   Future<void> markHeritage(String filmRollPlaceId) async {
+    if (failMark) throw Exception('로컬 저장 실패');
     markedHeritage.add(filmRollPlaceId);
   }
 
@@ -103,6 +105,54 @@ void main() {
 
     fail = false;
     expect(await useCase.call('fr-1'), isTrue);
+    expect(repository.markedHeritage, ['gongsan']);
+  });
+
+  test('같은 서버 장소가 다른 필름롤에 있어도 각 행을 유적지로 표시한다', () async {
+    final checked = <int>{};
+    final first = _StubFilmRollPlaceRepository([
+      _place('gongsan-1', serverPlaceId: 1),
+    ]);
+    final second = _StubFilmRollPlaceRepository([
+      _place('gongsan-2', serverPlaceId: 1),
+    ]);
+    Future<bool> isHeritage(int _) async => true;
+
+    await BackfillPlaceHeritageUseCase(
+      first,
+      isHeritage: isHeritage,
+      checkedPlaceIds: checked,
+    ).call('fr-1');
+    final changed = await BackfillPlaceHeritageUseCase(
+      second,
+      isHeritage: isHeritage,
+      checkedPlaceIds: checked,
+    ).call('fr-2');
+
+    expect(first.markedHeritage, ['gongsan-1']);
+    expect(second.markedHeritage, ['gongsan-2']);
+    expect(changed, isTrue);
+  });
+
+  test('로컬 저장에 실패하면 다음 기회에 다시 확인한다', () async {
+    final repository = _StubFilmRollPlaceRepository([
+      _place('gongsan', serverPlaceId: 1),
+    ])..failMark = true;
+    var calls = 0;
+    final useCase = BackfillPlaceHeritageUseCase(
+      repository,
+      isHeritage: (_) async {
+        calls++;
+        return true;
+      },
+      checkedPlaceIds: <int>{},
+    );
+
+    expect(await useCase.call('fr-1'), isFalse);
+
+    repository.failMark = false;
+    expect(await useCase.call('fr-1'), isTrue);
+    expect(calls, 2);
     expect(repository.markedHeritage, ['gongsan']);
   });
 }

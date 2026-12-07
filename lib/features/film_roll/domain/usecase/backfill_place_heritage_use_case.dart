@@ -16,8 +16,10 @@ Future<bool> defaultIsHeritagePlace(int placeId) async {
   return response.heritage;
 }
 
-/// 앱 실행 중 이미 확인한 서버 장소 id. 유적지가 아닌 장소를 화면에 들어올
-/// 때마다 다시 조회하지 않도록 기억한다.
+/// 앱 실행 중 유적지가 아니라고 확인한 서버 장소 id. 화면에 들어올 때마다
+/// 다시 조회하지 않도록 기억한다. 유적지로 확인된 장소는 로컬 행마다
+/// `heritage`가 표시되므로 여기 넣지 않는다(같은 서버 장소가 다른 필름롤에도
+/// 있으면 그 행도 표시해야 한다).
 final Set<int> _sessionCheckedPlaceIds = <int>{};
 
 /// 코스 장소의 유적지 여부를 소급 보충한다.
@@ -27,7 +29,8 @@ final Set<int> _sessionCheckedPlaceIds = <int>{};
 /// 서버 장소(`serverPlaceId` 있음) 중 아직 유적지로 표시되지 않은 곳만
 /// Heritage API로 한 번씩 확인해, 유적지면 로컬에 표시한다.
 ///
-/// 조회에 실패한 장소는 확인한 것으로 치지 않아 다음 기회에 다시 확인한다.
+/// 조회나 로컬 저장에 실패한 장소는 확인한 것으로 치지 않아 다음 기회에 다시
+/// 확인한다.
 class BackfillPlaceHeritageUseCase {
   BackfillPlaceHeritageUseCase(
     this._placeRepository, {
@@ -58,8 +61,10 @@ class BackfillPlaceHeritageUseCase {
     final placeId = place.serverPlaceId!;
     try {
       final heritage = await isHeritage(placeId);
-      _checkedPlaceIds.add(placeId);
-      if (!heritage) return false;
+      if (!heritage) {
+        _checkedPlaceIds.add(placeId);
+        return false;
+      }
       await _placeRepository.markHeritage(place.id);
       return true;
     } catch (e, st) {
