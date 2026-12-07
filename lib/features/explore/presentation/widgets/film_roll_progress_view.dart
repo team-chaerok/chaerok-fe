@@ -129,7 +129,11 @@ class _FilmRollProgressViewState extends State<FilmRollProgressView> {
     TestModeSession.instance.addListener(_onTestModeSessionChanged);
     unawaited(_checkRegionDeparture());
     unawaited(_loadDismissedHeritageIds());
+    // 다른 화면에서 배너를 닫으면 이 화면도 다시 읽는다.
+    HeritageBannerDismissStore.changes.addListener(_onHeritageDismissChanged);
   }
+
+  static const _visitSaveFailedMessage = '방문 기록을 저장하지 못했어요. 다시 시도해 주세요.';
 
   static const _heritageDismissStore = HeritageBannerDismissStore();
 
@@ -163,6 +167,8 @@ class _FilmRollProgressViewState extends State<FilmRollProgressView> {
       dismissedPlaceIds: dismissed,
     );
   }
+
+  void _onHeritageDismissChanged() => unawaited(_loadDismissedHeritageIds());
 
   void _dismissHeritageBanner(FilmRollPlace place) {
     setState(
@@ -238,6 +244,9 @@ class _FilmRollProgressViewState extends State<FilmRollProgressView> {
   @override
   void dispose() {
     TestModeSession.instance.removeListener(_onTestModeSessionChanged);
+    HeritageBannerDismissStore.changes.removeListener(
+      _onHeritageDismissChanged,
+    );
     super.dispose();
   }
 
@@ -355,9 +364,14 @@ class _FilmRollProgressViewState extends State<FilmRollProgressView> {
       ),
     );
     if (captured != true || !mounted) return;
-    await _controller.completeVisit(place.id);
+    final saved = await _controller.completeVisit(place.id);
     await _refreshPhotoCount();
-    _showHeritageVisitedSnackBar(place);
+    if (!mounted) return;
+    if (saved) {
+      _showHeritageVisitedSnackBar(place);
+    } else {
+      _showSnackBar(_visitSaveFailedMessage);
+    }
   }
 
   /// 방문 인증과 별개로 필름 카메라만 여는 동선. 촬영/저장은 하되 방문 인증은

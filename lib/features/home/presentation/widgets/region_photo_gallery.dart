@@ -122,6 +122,8 @@ class _RegionPhotoGalleryState extends State<RegionPhotoGallery> {
     _heroIndex = _initialHeroIndex();
     _heroController = PageController(initialPage: _heroIndex);
     unawaited(_loadDismissedHeritageIds());
+    // 다른 화면에서 배너를 닫으면 이 화면도 다시 읽는다.
+    HeritageBannerDismissStore.changes.addListener(_onHeritageDismissChanged);
   }
 
   Future<void> _loadDismissedHeritageIds() async {
@@ -151,6 +153,8 @@ class _RegionPhotoGalleryState extends State<RegionPhotoGallery> {
     );
   }
 
+  void _onHeritageDismissChanged() => unawaited(_loadDismissedHeritageIds());
+
   void _dismissHeritageBanner(FilmRollPlace place) {
     setState(
       () => _dismissedHeritageIds = {...?_dismissedHeritageIds, place.id},
@@ -178,6 +182,9 @@ class _RegionPhotoGalleryState extends State<RegionPhotoGallery> {
 
   @override
   void dispose() {
+    HeritageBannerDismissStore.changes.removeListener(
+      _onHeritageDismissChanged,
+    );
     _heroController.dispose();
     super.dispose();
   }
@@ -335,8 +342,10 @@ class _RegionPhotoGalleryState extends State<RegionPhotoGallery> {
     );
     if (captured != true || !mounted) return;
 
+    var saved = false;
     try {
       await FilmRollModule.instance.completeVisit(place.id);
+      saved = true;
     } catch (e, st) {
       log('방문 완료 처리 실패', name: _tag, error: e, stackTrace: st);
     }
@@ -352,7 +361,14 @@ class _RegionPhotoGalleryState extends State<RegionPhotoGallery> {
       ),
     );
     await widget.onVisitCompleted();
-    _showHeritageVisitedSnackBar(place);
+    if (!mounted) return;
+    if (saved) {
+      _showHeritageVisitedSnackBar(place);
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('방문 기록을 저장하지 못했어요. 다시 시도해 주세요.')),
+      );
+    }
   }
 
   /// "자유 촬영" 카드의 CTA — 이미 인증된 장소이므로 게이트 없이 바로 카메라를

@@ -2,6 +2,7 @@ import 'package:chaerok/core/design_system/chaerok_colors.dart';
 import 'package:chaerok/features/film_roll/domain/entity/film_roll_photo.dart';
 import 'package:chaerok/features/film_roll/domain/entity/film_roll_place.dart';
 import 'package:chaerok/features/film_roll/presentation/page/visit_capture_screen.dart';
+import 'package:chaerok/features/heritage/data/heritage_banner_dismiss_store.dart';
 import 'package:chaerok/features/home/presentation/widgets/region_photo_gallery.dart';
 import 'package:chaerok/shared/widgets/chaerok_button.dart';
 import 'package:chaerok/shared/widgets/chaerok_heritage_badge.dart';
@@ -478,7 +479,10 @@ void main() {
   });
 
   group('유적지 반경 진입 배너 (F-01a)', () {
-    setUp(() => SharedPreferences.setMockInitialValues({}));
+    setUp(() {
+      SharedPreferences.setMockInitialValues({});
+      HeritageBannerDismissStore.resetForTest();
+    });
 
     final heritagePlaces = [
       _place('p-tour', category: 'HERITAGE', heritage: true, isVisited: false),
