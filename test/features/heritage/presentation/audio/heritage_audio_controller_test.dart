@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:chaerok/data/models/odii_place_guide_response.dart';
 import 'package:chaerok/features/heritage/presentation/audio/heritage_audio_controller.dart';
 import 'package:chaerok/features/heritage/presentation/audio/heritage_audio_engine.dart';
@@ -10,6 +12,9 @@ class _FakeEngine extends ChangeNotifier implements HeritageAudioEngine {
   final bool failOpen;
   Uri? openedUrl;
   bool disposed = false;
+
+  /// 지정하면 close가 이 게이트가 열릴 때까지 기다린다(경합 재현용).
+  Completer<void>? closeGate;
 
   @override
   Duration position = Duration.zero;
@@ -47,7 +52,10 @@ class _FakeEngine extends ChangeNotifier implements HeritageAudioEngine {
   }
 
   @override
-  Future<void> close() async => disposed = true;
+  Future<void> close() async {
+    disposed = true;
+    await closeGate?.future;
+  }
 
   void emitError() {
     hasError = true;
@@ -65,12 +73,14 @@ OdiiAudioGuideResponse _audio({String url = 'https://example.com/a.mp3'}) =>
       audioUrl: url,
     );
 
-HeritageAudioTrack _track({String url = 'https://example.com/a.mp3'}) =>
-    HeritageAudioTrack(
-      placeId: 1,
-      placeTitle: '공주 공산성',
-      audio: _audio(url: url),
-    );
+HeritageAudioTrack _track({
+  String url = 'https://example.com/a.mp3',
+  int placeId = 1,
+}) => HeritageAudioTrack(
+  placeId: placeId,
+  placeTitle: '공주 공산성',
+  audio: _audio(url: url),
+);
 
 void main() {
   late List<_FakeEngine> engines;
@@ -238,5 +248,48 @@ void main() {
     await c.retry();
 
     expect(c.status, HeritageAudioStatus.error);
+  });
+
+  test('retry 응답 전에 stop하면 늦게 온 결과로 다시 재생하지 않는다', () async {
+    final response = Completer<OdiiPlaceGuideResponse>();
+    final c = controller(refetchGuide: (_) => response.future);
+    failNext = [true];
+    await c.start(_track());
+
+    final retrying = c.retry();
+    await c.stop();
+    response.complete(
+      OdiiPlaceGuideResponse(
+        placeId: 1,
+        placeTitle: '공주 공산성',
+        heritage: true,
+        audioAvailable: true,
+        audioGuide: _audio(url: 'https://example.com/new.mp3'),
+      ),
+    );
+    await retrying;
+
+    expect(engines, hasLength(1));
+    expect(c.track, isNull);
+    expect(c.status, HeritageAudioStatus.idle);
+  });
+
+  test('이전 엔진을 닫는 사이 새 오디오를 start하면 새 엔진만 남는다', () async {
+    final c = controller();
+    await c.start(_track());
+    final gate = Completer<void>();
+    engines.single.closeGate = gate;
+
+    final stale = c.start(_track(url: 'https://example.com/b.mp3', placeId: 2));
+    final stopping = c.stop();
+    await c.start(_track(url: 'https://example.com/c.mp3', placeId: 3));
+    gate.complete();
+    await stale;
+    await stopping;
+
+    expect(engines, hasLength(2));
+    expect(engines.last.openedUrl, Uri.parse('https://example.com/c.mp3'));
+    expect(c.track?.audio.audioUrl, 'https://example.com/c.mp3');
+    expect(c.status, HeritageAudioStatus.ready);
   });
 }

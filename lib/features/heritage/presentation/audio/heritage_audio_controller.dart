@@ -103,6 +103,9 @@ class HeritageAudioController extends ChangeNotifier {
   Future<void> _open(HeritageAudioTrack track) async {
     final generation = ++_generation;
     await _closeEngine();
+    // 이전 엔진을 닫는 사이 다른 start/stop이 시작됐으면, 그쪽 상태와 엔진을
+    // 덮어쓰지 않도록 여기서 멈춘다.
+    if (generation != _generation) return;
 
     _track = track;
     _status = HeritageAudioStatus.loading;
@@ -178,8 +181,10 @@ class HeritageAudioController extends ChangeNotifier {
 
   /// 재생을 끝내고 미니 플레이어를 닫는다.
   Future<void> stop() async {
-    ++_generation;
+    final generation = ++_generation;
     await _closeEngine();
+    // 닫는 사이 새 트랙 재생이 시작됐으면 그 트랙을 지우지 않는다.
+    if (generation != _generation) return;
     _track = null;
     _status = HeritageAudioStatus.idle;
     _position = Duration.zero;
@@ -193,10 +198,14 @@ class HeritageAudioController extends ChangeNotifier {
   Future<void> retry() async {
     final track = _track;
     if (track == null) return;
+    // 재조회 중에 닫기(stop)나 다른 재생(start)이 들어오면 늦게 온 결과를
+    // 버린다.
+    final generation = ++_generation;
     _status = HeritageAudioStatus.loading;
     notifyListeners();
     try {
       final guide = await _refetchGuide(track.placeId);
+      if (generation != _generation) return;
       final audio = guide.audioGuide;
       if (guide.hasPlayableAudio && audio != null) {
         await _open(track.withAudio(audio));
@@ -210,6 +219,7 @@ class HeritageAudioController extends ChangeNotifier {
         stackTrace: st,
       );
     }
+    if (generation != _generation) return;
     _status = HeritageAudioStatus.error;
     notifyListeners();
   }
