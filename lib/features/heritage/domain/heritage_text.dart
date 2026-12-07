@@ -3,7 +3,7 @@
 /// 섞여 온다.
 ///
 /// - `<br>`은 줄바꿈, 문단(`</p>`)은 빈 줄 하나로 바꾸고 나머지 태그는 지운다.
-/// - 엔티티를 문자로 바꾼다. `&amp;`는 마지막에 풀어 이중 인코딩을 한 번만 푼다.
+/// - 엔티티를 문자로 바꾼다. 원문에서 한 번만 풀어 이중 인코딩은 한 겹만 벗긴다.
 /// - 글 중간의 공백 3칸 이상은 문단 구분(빈 줄)으로, 2칸은 한 칸으로 바꾼다.
 /// - 줄 앞뒤 공백을 지우고 빈 줄은 최대 하나만 남긴다.
 /// - 결과가 비어 있으면 null을 반환한다.
@@ -27,24 +27,25 @@ String? cleanHeritageText(String? raw) {
 }
 
 const _namedEntities = {
-  '&nbsp;': ' ',
-  '&lt;': '<',
-  '&gt;': '>',
-  '&quot;': '"',
-  '&#39;': "'",
-  '&apos;': "'",
-  '&middot;': '·',
+  'nbsp': ' ',
+  'lt': '<',
+  'gt': '>',
+  'quot': '"',
+  'apos': "'",
+  'middot': '·',
+  'amp': '&',
 };
 
+final _entityPattern = RegExp(r'&(?:#(x?)([0-9a-fA-F]+)|([a-zA-Z]+));');
+
+/// 원문에서 엔티티를 한 번만 매칭해 푼다. 푼 결과(예: `&#38;amp;` → `&amp;`)를
+/// 다시 풀지 않으므로 이중 인코딩(`&amp;lt;` → `&lt;`)도 한 겹만 벗겨진다.
 String _decodeEntities(String text) {
-  var result = text;
-  _namedEntities.forEach((entity, char) {
-    result = result.replaceAll(entity, char);
-  });
-  result = result.replaceAllMapped(RegExp(r'&#(x?)([0-9a-fA-F]+);'), (m) {
+  return text.replaceAllMapped(_entityPattern, (m) {
+    final name = m[3];
+    if (name != null) return _namedEntities[name] ?? m[0]!;
     final code = int.tryParse(m[2]!, radix: m[1]!.isEmpty ? 10 : 16);
     if (code == null || code > 0x10FFFF) return m[0]!;
     return String.fromCharCode(code);
   });
-  return result.replaceAll('&amp;', '&');
 }

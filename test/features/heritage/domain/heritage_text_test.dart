@@ -35,6 +35,11 @@ void main() {
     expect(cleanHeritageText('&amp;lt;b&amp;gt;'), '&lt;b&gt;');
   });
 
+  test('숫자 엔티티로 푼 결과는 다시 풀지 않는다', () {
+    expect(cleanHeritageText('&#38;amp;'), '&amp;');
+    expect(cleanHeritageText('&#x26;amp;'), '&amp;');
+  });
+
   test('줄 앞뒤 공백과 CRLF를 정리한다', () {
     expect(cleanHeritageText('  첫 줄  \r\n   둘째 줄 '), '첫 줄\n둘째 줄');
   });
