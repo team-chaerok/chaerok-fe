@@ -174,7 +174,15 @@ class _PlaceInformation extends StatelessWidget {
         Row(
           children: [
             if (compact && data.isHeritage)
-              const ChaerokHeritageBadge()
+              // 좁은 화면이나 글자 확대에서 거리와 함께 줄을 넘지 않도록,
+              // 남는 폭이 모자라면 배지를 줄여 맞춘다.
+              const Flexible(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: ChaerokHeritageBadge(),
+                ),
+              )
             else
               Flexible(
                 child: Text(

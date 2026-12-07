@@ -500,7 +500,9 @@ class HomeDashboardScreenState extends State<HomeDashboardScreen>
     try {
       final places = await FilmRollModule.instance.filmRollPlaceRepository
           .findByFilmRoll(filmRollId);
-      if (!mounted) return;
+      // 이미지·유적지 보충처럼 늦게 끝나는 작업이 부른 경우, 그사이 필름롤이
+      // 바뀌었으면 이전 필름롤 장소로 현재 목록을 덮어쓰지 않는다.
+      if (!mounted || _recoveredFilmRoll?.id != filmRollId) return;
       setState(() => _filmRollPlaces = places);
     } catch (e, st) {
       log('필름롤 장소 조회 실패', name: _tag, error: e, stackTrace: st);

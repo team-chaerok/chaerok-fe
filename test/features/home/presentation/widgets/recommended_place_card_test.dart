@@ -48,4 +48,27 @@ void main() {
       expect(find.byType(ChaerokHeritageBadge), findsNothing);
     });
   }
+
+  testWidgets('작은 카드: 좁은 폭에서도 배지와 거리가 넘치지 않는다', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: SizedBox(
+              width: 220,
+              child: RecommendedPlaceCard(
+                data: _data(isHeritage: true),
+                isFeatured: false,
+                onTap: () {},
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    expect(tester.takeException(), isNull);
+    expect(find.byType(ChaerokHeritageBadge), findsOneWidget);
+    expect(find.text('350m'), findsOneWidget);
+  });
 }
