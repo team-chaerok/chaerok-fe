@@ -92,16 +92,20 @@ class CourseMapCameraTarget {
   /// 영역(위쪽)에 오도록 카메라 목표를 고친다. 지도 SDK의 맞춤 여백은 사방이
   /// 같아서, 아래만 더 비우려면 목표 자체를 옮겨야 한다.
   ///
-  /// - 전체 보기: 가려진 비율만큼 남쪽에 보이지 않는 기준점을 더해 맞춘다.
+  /// - 전체 보기: 남쪽에 보이지 않는 기준점을 더해, 장소들이 맞춤 여백
+  ///   [fitPadding]을 지킨 채 가려지지 않는 위쪽 영역에 들어오게 한다.
+  ///   [viewWidth]를 알면 동서로 긴 코스처럼 경도 범위가 줌을 정하는 경우도
+  ///   계산한다.
   /// - 한 곳 비추기: 중심을 가려진 높이의 절반만큼 남쪽으로 옮긴다.
   ///   [zoomLevel]에서 1px당 위도를 웹 메르카토르 기준으로 어림한다.
   CourseMapCameraTarget withBottomInset({
     required double viewHeight,
     required double bottomInset,
+    double viewWidth = 0,
+    double fitPadding = 0,
     int zoomLevel = 15,
   }) {
     if (bottomInset <= 0 || viewHeight <= 0) return this;
-    final visibleHeight = math.max(viewHeight - bottomInset, viewHeight / 4);
 
     final focus = center;
     if (focus != null) {
@@ -121,11 +125,40 @@ class CourseMapCameraTarget {
 
     final latitudes = fitPoints.map((m) => m.latitude);
     final longitudes = fitPoints.map((m) => m.longitude);
-    final minLatitude = latitudes.reduce(math.min);
-    final span = math.max(latitudes.reduce(math.max) - minLatitude, 0.002);
+    final maxLatitude = latitudes.reduce(math.max);
+    final latitudeSpan = math.max(
+      maxLatitude - latitudes.reduce(math.min),
+      0.002,
+    );
+    final longitudeSpan =
+        longitudes.reduce(math.max) - longitudes.reduce(math.min);
+
+    // 지도 SDK는 맞춤 대상 전체를 (화면 - 여백×2) 안에 넣는다. 장소들은 그중
+    // 위쪽 여백부터 가려진 영역 위 여백까지([markerBand])에 들어와야 한다.
+    final usableHeight = viewHeight - 2 * fitPadding > 0
+        ? viewHeight - 2 * fitPadding
+        : viewHeight;
+    final markerBand = math.max(
+      viewHeight - bottomInset - 2 * fitPadding,
+      // 가림이 거의 전부여도 계산이 깨지지 않도록 최소 띠를 남긴다.
+      usableHeight / 8,
+    );
+    // 화면 1px당 위도. 위도 범위가 markerBand에 들어가는 배율과, 경도 범위가
+    // 가로 폭에 들어가는 배율 중 작은 쪽(더 멀리 보는 쪽)이 실제 배율이 된다.
+    var pixelsPerDegree = markerBand / latitudeSpan;
+    final usableWidth = viewWidth - 2 * fitPadding;
+    if (usableWidth > 0 && longitudeSpan > 0) {
+      final cosLatitude = math.cos(maxLatitude * math.pi / 180);
+      pixelsPerDegree = math.min(
+        pixelsPerDegree,
+        usableWidth / (longitudeSpan * cosLatitude),
+      );
+    }
+    // 세로 맞춤이 이 배율을 만들도록 전체 세로 범위를 잡고, 기준점을 그
+    // 아래쪽 끝에 둔다. 그러면 장소들은 위쪽부터 채워진다.
     final anchor = CourseMapMarker(
       title: '',
-      latitude: minLatitude - span * bottomInset / visibleHeight,
+      latitude: maxLatitude - usableHeight / pixelsPerDegree,
       longitude:
           (longitudes.reduce(math.min) + longitudes.reduce(math.max)) / 2,
       order: 0,
@@ -203,12 +236,19 @@ class _CourseMapViewState extends State<CourseMapView> {
     } else if (oldWidget.focusOrder != widget.focusOrder) {
       unawaited(_applyFocus());
     } else if (oldWidget.bottomInset != widget.bottomInset) {
-      unawaited(_moveCamera(_controller!, _markers));
+      // 가림 높이가 바뀔 때 지도 크기도 같이 바뀔 수 있어, 새 레이아웃을
+      // 잰 뒤(다음 프레임)에 카메라를 옮긴다.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final controller = _controller;
+        if (!mounted || controller == null) return;
+        unawaited(_moveCamera(controller, _markers));
+      });
     }
   }
 
-  /// 지도 위젯의 실제 높이. [CourseMapView.bottomInset] 보정에 쓴다.
+  /// 지도 위젯의 실제 크기. [CourseMapView.bottomInset] 보정에 쓴다.
   double _viewHeight = 0;
+  double _viewWidth = 0;
 
   @override
   Widget build(BuildContext context) {
@@ -233,6 +273,7 @@ class _CourseMapViewState extends State<CourseMapView> {
         _viewHeight = constraints.maxHeight.isFinite
             ? constraints.maxHeight
             : 0;
+        _viewWidth = constraints.maxWidth.isFinite ? constraints.maxWidth : 0;
         return KakaoMap(
           option: KakaoMapOption(
             position: LatLng(markers.first.latitude, markers.first.longitude),
@@ -334,6 +375,8 @@ class _CourseMapViewState extends State<CourseMapView> {
         )?.withBottomInset(
           viewHeight: _viewHeight,
           bottomInset: widget.bottomInset,
+          viewWidth: _viewWidth,
+          fitPadding: _fitPadding.toDouble(),
           zoomLevel: _singlePlaceZoomLevel,
         );
     if (target == null) return;
