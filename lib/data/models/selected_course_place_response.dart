@@ -7,6 +7,7 @@ class SelectedCoursePlaceResponse {
     required this.address,
     required this.sequence,
     this.categoryDetail,
+    this.heritage = false,
   });
 
   factory SelectedCoursePlaceResponse.fromJson(Map<String, dynamic> json) {
@@ -18,6 +19,7 @@ class SelectedCoursePlaceResponse {
       categoryDetail: json['categoryDetail'] as String?,
       address: json['address'] as String,
       sequence: json['sequence'] as int,
+      heritage: json['heritage'] as bool? ?? false,
     );
   }
 
@@ -28,4 +30,7 @@ class SelectedCoursePlaceResponse {
   final String? categoryDetail;
   final String address;
   final int sequence;
+
+  /// 유적지 전용 모드 대상 여부. 백엔드 반영 전에는 필드가 없어 false로 온다.
+  final bool heritage;
 }

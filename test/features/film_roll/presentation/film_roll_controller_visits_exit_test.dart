@@ -13,6 +13,7 @@ import 'package:chaerok/features/film_roll/data/repository/film_roll_repository_
 import 'package:chaerok/features/film_roll/data/sync/film_roll_sync_result.dart';
 import 'package:chaerok/features/film_roll/data/sync/film_roll_sync_service.dart';
 import 'package:chaerok/features/film_roll/domain/entity/film_roll_status.dart';
+import 'package:chaerok/features/film_roll/domain/usecase/complete_visit_use_case.dart';
 import 'package:chaerok/features/film_roll/domain/usecase/exit_film_roll_use_case.dart';
 import 'package:chaerok/features/film_roll/presentation/controller/film_roll_controller.dart';
 import 'package:chaerok/shared/region/region_code.dart';
@@ -21,6 +22,17 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+class _FakeCompleteVisitUseCase implements CompleteVisitUseCase {
+  _FakeCompleteVisitUseCase({this.fail = false});
+
+  final bool fail;
+
+  @override
+  Future<void> call(String filmRollPlaceId) async {
+    if (fail) throw Exception('로컬 저장 실패');
+  }
+}
 
 class _FakePathProviderPlatform extends PathProviderPlatform
     with MockPlatformInterfaceMixin {
@@ -97,6 +109,7 @@ void main() {
   FilmRollController controller({
     Future<VisitListResponse> Function(int filmRollId)? getVisits,
     ExitFilmRollUseCase? exitFilmRollUseCase,
+    CompleteVisitUseCase? completeVisitUseCase,
   }) => FilmRollController(
     filmRollId: seededId,
     onStateChanged: (_) {},
@@ -105,6 +118,7 @@ void main() {
     syncService: _NoopSyncService(),
     getVisits: getVisits,
     exitFilmRollUseCase: exitFilmRollUseCase,
+    completeVisitUseCase: completeVisitUseCase,
   );
 
   test('서버 필름롤이 아직 없으면 loadVisits는 아무것도 하지 않는다', () async {
@@ -206,5 +220,22 @@ void main() {
     );
 
     await expectLater(c.exitFilmRoll(), throwsA(isA<StateError>()));
+  });
+
+  test('completeVisit은 저장에 성공하면 true를 반환한다', () async {
+    final c = controller(completeVisitUseCase: _FakeCompleteVisitUseCase());
+    await c.load();
+
+    expect(await c.completeVisit('place-1'), isTrue);
+  });
+
+  test('completeVisit은 저장에 실패하면 false를 반환하고 오류를 남긴다', () async {
+    final c = controller(
+      completeVisitUseCase: _FakeCompleteVisitUseCase(fail: true),
+    );
+    await c.load();
+
+    expect(await c.completeVisit('place-1'), isFalse);
+    expect(c.state.errorMessage, isNotNull);
   });
 }

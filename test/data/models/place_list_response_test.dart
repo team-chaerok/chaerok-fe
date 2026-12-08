@@ -83,4 +83,34 @@ void main() {
 
     expect(() => PlaceListResponse.fromJson(json), throwsA(isA<TypeError>()));
   });
+
+  group('heritage', () {
+    Map<String, dynamic> base({Object? heritage = _absent}) => {
+      'id': 1,
+      'tourContentId': '126508',
+      'title': '공주 공산성',
+      'address': '충청남도 공주시',
+      'latitude': 36.46,
+      'longitude': 127.12,
+      'categoryGroup': 'TOURISM',
+      'categoryDetail': 'HERITAGE',
+      'isRepresentative': true,
+      'source': 'TOUR_API',
+      if (!identical(heritage, _absent)) 'heritage': heritage,
+    };
+
+    test('heritage=true를 파싱한다', () {
+      expect(PlaceListResponse.fromJson(base(heritage: true)).heritage, isTrue);
+    });
+
+    test('heritage가 없거나 null이면 false로 본다', () {
+      expect(PlaceListResponse.fromJson(base()).heritage, isFalse);
+      expect(
+        PlaceListResponse.fromJson(base(heritage: null)).heritage,
+        isFalse,
+      );
+    });
+  });
 }
+
+const _absent = Object();

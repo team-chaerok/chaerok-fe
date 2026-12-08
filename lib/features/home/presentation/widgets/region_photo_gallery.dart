@@ -16,12 +16,17 @@ import 'package:chaerok/features/film_roll/film_roll_module.dart';
 import 'package:chaerok/features/film_roll/presentation/page/visit_capture_screen.dart';
 import 'package:chaerok/features/film_roll/presentation/widgets/guidance_card.dart';
 import 'package:chaerok/features/film_roll/presentation/widgets/visit_gate_message.dart';
+import 'package:chaerok/features/heritage/data/heritage_banner_dismiss_store.dart';
+import 'package:chaerok/features/heritage/domain/nearby_heritage_place.dart';
+import 'package:chaerok/features/heritage/presentation/widgets/heritage_nearby_banner.dart';
+import 'package:chaerok/features/heritage/presentation/widgets/heritage_visit_section.dart';
 import 'package:chaerok/features/home/presentation/models/home_card_data.dart';
 import 'package:chaerok/features/home/presentation/widgets/place_detail_sheet.dart';
 import 'package:chaerok/features/home/presentation/widgets/place_image.dart';
 import 'package:chaerok/features/location/data/location_permission_service.dart';
 import 'package:chaerok/shared/widgets/chaerok_button.dart';
 import 'package:chaerok/shared/widgets/chaerok_film_strip_frame.dart';
+import 'package:chaerok/shared/widgets/chaerok_heritage_badge.dart';
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 
@@ -105,15 +110,81 @@ class _RegionPhotoGalleryState extends State<RegionPhotoGallery> {
   Position? get _effectivePosition =>
       _refreshedPosition ?? widget.currentPosition;
 
+  static const _heritageDismissStore = HeritageBannerDismissStore();
+
+  /// 이번 필름롤에서 반경 진입 배너를 닫은 장소 id. 불러오기 전에는 null이며,
+  /// 이때는 이미 닫은 배너가 잠깐 보였다 사라지지 않도록 배너를 띄우지 않는다.
+  Set<String>? _dismissedHeritageIds;
+
   @override
   void initState() {
     super.initState();
     _heroIndex = _initialHeroIndex();
     _heroController = PageController(initialPage: _heroIndex);
+    unawaited(_loadDismissedHeritageIds());
+    // 다른 화면에서 배너를 닫으면 이 화면도 다시 읽는다.
+    HeritageBannerDismissStore.changes.addListener(_onHeritageDismissChanged);
+  }
+
+  Future<void> _loadDismissedHeritageIds() async {
+    // 저장소를 읽지 못해도 화면은 그대로 두고 배너만 기본값(닫은 장소 없음)으로 띄운다.
+    try {
+      final ids = await _heritageDismissStore.dismissedPlaceIds(
+        widget.filmRollId,
+      );
+      if (!mounted) return;
+      setState(() => _dismissedHeritageIds = ids);
+    } catch (e, st) {
+      log('유적지 배너 닫기 기록 조회 실패', name: _tag, error: e, stackTrace: st);
+      if (mounted) setState(() => _dismissedHeritageIds = const {});
+    }
+  }
+
+  /// 반경 진입 배너에 띄울 유적지(F-01a). 위치는 앱에서만 판단한다.
+  FilmRollPlace? get _nearbyHeritagePlace {
+    final dismissed = _dismissedHeritageIds;
+    if (dismissed == null) return null;
+    final position = _effectivePosition;
+    return findNearbyHeritagePlace(
+      latitude: position?.latitude,
+      longitude: position?.longitude,
+      places: widget.places,
+      dismissedPlaceIds: dismissed,
+    );
+  }
+
+  void _onHeritageDismissChanged() => unawaited(_loadDismissedHeritageIds());
+
+  void _dismissHeritageBanner(FilmRollPlace place) {
+    setState(
+      () => _dismissedHeritageIds = {...?_dismissedHeritageIds, place.id},
+    );
+    unawaited(_heritageDismissStore.dismiss(widget.filmRollId, place.id));
+  }
+
+  /// 유적지 방문 인증 직후 「역사 이야기 보기」 스낵바(F-01b). 시트는 방문
+  /// 처리 이후의 최신 장소 상태로 연다.
+  void _showHeritageVisitedSnackBar(FilmRollPlace place) {
+    if (!place.isHeritageModeEligible || !mounted) return;
+    showHeritageVisitedSnackBar(
+      context,
+      placeName: place.name,
+      onOpenStory: () {
+        if (!mounted) return;
+        final latest = widget.places.firstWhere(
+          (p) => p.id == place.id,
+          orElse: () => place,
+        );
+        unawaited(_showPlaceDetailSheet(latest));
+      },
+    );
   }
 
   @override
   void dispose() {
+    HeritageBannerDismissStore.changes.removeListener(
+      _onHeritageDismissChanged,
+    );
     _heroController.dispose();
     super.dispose();
   }
@@ -271,8 +342,10 @@ class _RegionPhotoGalleryState extends State<RegionPhotoGallery> {
     );
     if (captured != true || !mounted) return;
 
+    var saved = false;
     try {
       await FilmRollModule.instance.completeVisit(place.id);
+      saved = true;
     } catch (e, st) {
       log('방문 완료 처리 실패', name: _tag, error: e, stackTrace: st);
     }
@@ -288,6 +361,14 @@ class _RegionPhotoGalleryState extends State<RegionPhotoGallery> {
       ),
     );
     await widget.onVisitCompleted();
+    if (!mounted) return;
+    if (saved) {
+      _showHeritageVisitedSnackBar(place);
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('방문 기록을 저장하지 못했어요. 다시 시도해 주세요.')),
+      );
+    }
   }
 
   /// "자유 촬영" 카드의 CTA — 이미 인증된 장소이므로 게이트 없이 바로 카메라를
@@ -333,6 +414,9 @@ class _RegionPhotoGalleryState extends State<RegionPhotoGallery> {
       );
       return GuidanceCard(
         title: '다음 장소',
+        titleTrailing: nextPlace.isHeritageModeEligible
+            ? const ChaerokHeritageBadge()
+            : null,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -397,10 +481,22 @@ class _RegionPhotoGalleryState extends State<RegionPhotoGallery> {
     final placePhotos = widget.photos
         .where((photo) => photo.filmRollPlaceId == place.id)
         .toList();
+    final canCaptureMore = widget.photos.length < FilmRoll.maxExposureCount;
     return showPlaceDetailSheet(
       context,
       place: PlaceDetailSheetPlace.fromFilmRollPlace(place),
       photos: placePhotos,
+      // 유적지 모드에서 시트 안 버튼으로 바로 방문 인증·촬영할 수 있게, 이
+      // 화면이 가진 인증 게이트와 자유 촬영 흐름을 그대로 넘긴다.
+      heritageVisit: HeritageVisitInfo(
+        isVisited: place.isVisited,
+        visitedAt: place.visitedAt,
+        photoCount: placePhotos.length,
+        onVerifyVisit: () => unawaited(_onVerifyTap(place)),
+        onOpenCamera: canCaptureMore
+            ? () => unawaited(_onFreeCaptureTap(place))
+            : null,
+      ),
     );
   }
 
@@ -418,7 +514,23 @@ class _RegionPhotoGalleryState extends State<RegionPhotoGallery> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _buildHero(orderedPlaces, safeIndex),
+          Stack(
+            children: [
+              _buildHero(orderedPlaces, safeIndex),
+              if (_nearbyHeritagePlace case final heritagePlace?)
+                Positioned(
+                  top: ChaerokSpacing.sm,
+                  left: ChaerokSpacing.md,
+                  right: ChaerokSpacing.md,
+                  child: HeritageNearbyBanner(
+                    placeName: heritagePlace.name,
+                    onTap: () =>
+                        unawaited(_showPlaceDetailSheet(heritagePlace)),
+                    onDismiss: () => _dismissHeritageBanner(heritagePlace),
+                  ),
+                ),
+            ],
+          ),
           if (guidance != null)
             Padding(
               padding: const EdgeInsets.symmetric(
@@ -509,7 +621,18 @@ class _RegionPhotoGalleryState extends State<RegionPhotoGallery> {
                 final place = places[i];
                 return GestureDetector(
                   onTap: () => _showPlaceDetailSheet(place),
-                  child: _heroSlide(context, _photoForPlace(place), place),
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      _heroSlide(context, _photoForPlace(place), place),
+                      if (place.isHeritageModeEligible)
+                        const Positioned(
+                          top: ChaerokSpacing.sm,
+                          left: ChaerokSpacing.md,
+                          child: ChaerokHeritageBadge(),
+                        ),
+                    ],
+                  ),
                 );
               },
             ),

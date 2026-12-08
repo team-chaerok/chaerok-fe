@@ -25,10 +25,15 @@ import 'package:chaerok/features/film_roll/presentation/state/film_roll_state.da
 import 'package:chaerok/features/film_roll/presentation/widgets/guidance_card.dart';
 import 'package:chaerok/features/film_roll/presentation/widgets/select_course_button.dart';
 import 'package:chaerok/features/film_roll/presentation/widgets/visit_gate_message.dart';
+import 'package:chaerok/features/heritage/data/heritage_banner_dismiss_store.dart';
+import 'package:chaerok/features/heritage/domain/nearby_heritage_place.dart';
+import 'package:chaerok/features/heritage/presentation/widgets/heritage_nearby_banner.dart';
+import 'package:chaerok/features/heritage/presentation/widgets/heritage_visit_section.dart';
 import 'package:chaerok/features/home/presentation/widgets/place_detail_sheet.dart';
 import 'package:chaerok/features/location/data/kakao_local_api_service.dart';
 import 'package:chaerok/features/location/data/location_permission_service.dart';
 import 'package:chaerok/shared/widgets/chaerok_button.dart';
+import 'package:chaerok/shared/widgets/chaerok_heritage_badge.dart';
 import 'package:chaerok/shared/widgets/chaerok_loading_indicator.dart';
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
@@ -119,9 +124,109 @@ class _FilmRollProgressViewState extends State<FilmRollProgressView> {
       },
     );
     unawaited(_controller.load());
+    unawaited(_backfillPlaceHeritage());
     unawaited(_refreshPhotoCount());
     TestModeSession.instance.addListener(_onTestModeSessionChanged);
     unawaited(_checkRegionDeparture());
+    unawaited(_loadDismissedHeritageIds());
+    // 다른 화면에서 배너를 닫으면 이 화면도 다시 읽는다.
+    HeritageBannerDismissStore.changes.addListener(_onHeritageDismissChanged);
+  }
+
+  static const _visitSaveFailedMessage = '방문 기록을 저장하지 못했어요. 다시 시도해 주세요.';
+
+  static const _heritageDismissStore = HeritageBannerDismissStore();
+
+  /// 이번 필름롤에서 반경 진입 배너를 닫은 장소 id. 불러오기 전에는 null이며,
+  /// 이때는 이미 닫은 배너가 잠깐 보였다 사라지지 않도록 배너를 띄우지 않는다.
+  Set<String>? _dismissedHeritageIds;
+
+  Future<void> _loadDismissedHeritageIds() async {
+    // 저장소를 읽지 못해도 화면은 그대로 두고 배너만 기본값(닫은 장소 없음)으로 띄운다.
+    try {
+      final ids = await _heritageDismissStore.dismissedPlaceIds(
+        widget.filmRoll.id,
+      );
+      if (!mounted) return;
+      setState(() => _dismissedHeritageIds = ids);
+    } catch (e, st) {
+      log('유적지 배너 닫기 기록 조회 실패', name: _tag, error: e, stackTrace: st);
+      if (mounted) setState(() => _dismissedHeritageIds = const {});
+    }
+  }
+
+  /// 반경 진입 배너에 띄울 유적지(F-01a). 위치는 앱에서만 판단한다.
+  FilmRollPlace? get _nearbyHeritagePlace {
+    final dismissed = _dismissedHeritageIds;
+    if (dismissed == null) return null;
+    final position = widget.currentPosition;
+    return findNearbyHeritagePlace(
+      latitude: position?.latitude,
+      longitude: position?.longitude,
+      places: _state.places,
+      dismissedPlaceIds: dismissed,
+    );
+  }
+
+  void _onHeritageDismissChanged() => unawaited(_loadDismissedHeritageIds());
+
+  void _dismissHeritageBanner(FilmRollPlace place) {
+    setState(
+      () => _dismissedHeritageIds = {...?_dismissedHeritageIds, place.id},
+    );
+    unawaited(_heritageDismissStore.dismiss(widget.filmRoll.id, place.id));
+  }
+
+  /// 유적지 방문 인증 직후 「역사 이야기 보기」 스낵바(F-01b). 시트는 방문
+  /// 처리 이후의 최신 장소 상태로 연다.
+  void _showHeritageVisitedSnackBar(FilmRollPlace place) {
+    if (!place.isHeritageModeEligible || !mounted) return;
+    showHeritageVisitedSnackBar(
+      context,
+      placeName: place.name,
+      onOpenStory: () {
+        if (!mounted) return;
+        final latest = _state.places.firstWhere(
+          (p) => p.id == place.id,
+          orElse: () => place,
+        );
+        unawaited(_showPlaceDetail(latest));
+      },
+    );
+  }
+
+  /// 장소 상세 시트. 유적지 모드에서는 시트 안에서 바로 방문 인증·촬영할 수
+  /// 있도록 이 화면의 인증·카메라 흐름을 넘긴다.
+  Future<void> _showPlaceDetail(FilmRollPlace place) {
+    final photoCount = _photoCount;
+    final canCaptureMore =
+        photoCount != null && photoCount < FilmRoll.maxExposureCount;
+    return showPlaceDetailSheet(
+      context,
+      place: PlaceDetailSheetPlace.fromFilmRollPlace(place),
+      heritageVisit: HeritageVisitInfo(
+        isVisited: place.isVisited,
+        visitedAt: place.visitedAt,
+        photoCount: place.photoCount,
+        onVerifyVisit: () => unawaited(_onVisitTap(place)),
+        onOpenCamera: canCaptureMore
+            ? () => unawaited(_onOpenCameraTap(place))
+            : null,
+      ),
+    );
+  }
+
+  /// 코스 장소의 유적지 여부를 보충하고, 새로 표시된 곳이 있으면 다시
+  /// 불러와 배지·배너에 반영한다.
+  Future<void> _backfillPlaceHeritage() async {
+    try {
+      final changed = await FilmRollModule.instance.backfillPlaceHeritage(
+        widget.filmRoll.id,
+      );
+      if (changed && mounted) await _controller.load();
+    } catch (e, st) {
+      log('유적지 여부 보충 실패', name: _tag, error: e, stackTrace: st);
+    }
   }
 
   Future<void> _refreshPhotoCount() async {
@@ -139,6 +244,9 @@ class _FilmRollProgressViewState extends State<FilmRollProgressView> {
   @override
   void dispose() {
     TestModeSession.instance.removeListener(_onTestModeSessionChanged);
+    HeritageBannerDismissStore.changes.removeListener(
+      _onHeritageDismissChanged,
+    );
     super.dispose();
   }
 
@@ -256,8 +364,14 @@ class _FilmRollProgressViewState extends State<FilmRollProgressView> {
       ),
     );
     if (captured != true || !mounted) return;
-    await _controller.completeVisit(place.id);
+    final saved = await _controller.completeVisit(place.id);
     await _refreshPhotoCount();
+    if (!mounted) return;
+    if (saved) {
+      _showHeritageVisitedSnackBar(place);
+    } else {
+      _showSnackBar(_visitSaveFailedMessage);
+    }
   }
 
   /// 방문 인증과 별개로 필름 카메라만 여는 동선. 촬영/저장은 하되 방문 인증은
@@ -478,12 +592,7 @@ class _FilmRollProgressViewState extends State<FilmRollProgressView> {
   void _onMarkerTap(String id) {
     for (final place in _state.places) {
       if (place.id == id) {
-        unawaited(
-          showPlaceDetailSheet(
-            context,
-            place: PlaceDetailSheetPlace.fromFilmRollPlace(place),
-          ),
-        );
+        unawaited(_showPlaceDetail(place));
         return;
       }
     }
@@ -569,6 +678,14 @@ class _FilmRollProgressViewState extends State<FilmRollProgressView> {
               children: [
                 if (_showDepartedBanner) ...[
                   _buildDepartedBanner(),
+                  const SizedBox(height: ChaerokSpacing.md),
+                ],
+                if (_nearbyHeritagePlace case final heritagePlace?) ...[
+                  HeritageNearbyBanner(
+                    placeName: heritagePlace.name,
+                    onTap: () => unawaited(_showPlaceDetail(heritagePlace)),
+                    onDismiss: () => _dismissHeritageBanner(heritagePlace),
+                  ),
                   const SizedBox(height: ChaerokSpacing.md),
                 ],
                 _buildProgressCard(filmRoll),
@@ -770,6 +887,9 @@ class _FilmRollProgressViewState extends State<FilmRollProgressView> {
 
     return GuidanceCard(
       title: '다음 장소',
+      titleTrailing: place.isHeritageModeEligible
+          ? const ChaerokHeritageBadge()
+          : null,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -886,6 +1006,10 @@ class _FilmRollProgressViewState extends State<FilmRollProgressView> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(place.name, style: ChaerokTypography.bodyLarge),
+                if (place.isHeritageModeEligible) ...[
+                  const SizedBox(height: ChaerokSpacing.xxs),
+                  const ChaerokHeritageBadge(),
+                ],
                 const SizedBox(height: ChaerokSpacing.xxs),
                 Text(
                   _placeStatusLabel(place),

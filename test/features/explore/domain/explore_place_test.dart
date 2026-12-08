@@ -83,4 +83,71 @@ void main() {
       expect(result.serverId, isNull);
     });
   });
+
+  group('ExplorePlace.isHeritageModeEligible', () {
+    PlaceSearchResponse search({
+      int? id,
+      String? tourContentId,
+      String? kakaoPlaceId,
+      required String source,
+      required bool heritage,
+    }) {
+      return PlaceSearchResponse(
+        id: id,
+        tourContentId: tourContentId,
+        kakaoPlaceId: kakaoPlaceId,
+        title: '공주 공산성',
+        address: '충청남도 공주시',
+        latitude: 0,
+        longitude: 0,
+        categoryGroup: 'TOURISM',
+        categoryDetail: 'HERITAGE',
+        source: source,
+        heritage: heritage,
+      );
+    }
+
+    test('placeId가 있는 TourAPI 장소이고 heritage=true면 대상이다', () {
+      final place = ExplorePlace.fromSearchResponse(
+        search(
+          id: 1,
+          tourContentId: '126508',
+          source: 'TOUR_API',
+          heritage: true,
+        ),
+      );
+
+      expect(place.heritage, isTrue);
+      expect(place.isHeritageModeEligible, isTrue);
+    });
+
+    test('heritage=true여도 placeId가 없으면(DB 미등록) 대상이 아니다', () {
+      final place = ExplorePlace.fromSearchResponse(
+        search(tourContentId: '126508', source: 'TOUR_API', heritage: true),
+      );
+
+      expect(place.isHeritageModeEligible, isFalse);
+    });
+
+    test('카카오 단독 장소는 heritage=true여도 대상이 아니다', () {
+      final place = ExplorePlace.fromSearchResponse(
+        search(
+          id: 2,
+          kakaoPlaceId: 'k-1',
+          source: 'KAKAO_LOCAL',
+          heritage: true,
+        ),
+      );
+
+      expect(place.isHeritageModeEligible, isFalse);
+    });
+
+    test('heritage=false면 대상이 아니다', () {
+      final place = ExplorePlace.fromSearchResponse(
+        search(id: 3, tourContentId: '1', source: 'TOUR_API', heritage: false),
+      );
+
+      expect(place.isHeritageModeEligible, isFalse);
+    });
+  });
 }

@@ -24,7 +24,7 @@ class AppDatabase extends _$AppDatabase {
   static AppDatabase get instance => _instance ??= AppDatabase._();
 
   @override
-  int get schemaVersion => 7;
+  int get schemaVersion => 8;
 
   @override
   MigrationStrategy get migration {
@@ -96,6 +96,11 @@ class AppDatabase extends _$AppDatabase {
                 )
             )
           ''');
+        }
+        // v8: 역사·유적 모드. 코스 장소가 유적지인지 저장한다. 기존 행은
+        // 기본값 false로 남고, 다음 코스 확정 때 서버 값으로 채워진다.
+        if (from < 8) {
+          await m.addColumn(filmRollPlaces, filmRollPlaces.heritage);
         }
       },
       // FilmRolls 삭제 시 FilmRollPlaces/Photos가 cascade로 함께 삭제되도록

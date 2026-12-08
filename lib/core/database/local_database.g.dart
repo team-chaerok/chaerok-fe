@@ -1185,6 +1185,21 @@ class $FilmRollPlacesTable extends FilmRollPlaces
         type: DriftSqlType.dateTime,
         requiredDuringInsert: false,
       );
+  static const VerificationMeta _heritageMeta = const VerificationMeta(
+    'heritage',
+  );
+  @override
+  late final GeneratedColumn<bool> heritage = GeneratedColumn<bool>(
+    'heritage',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("heritage" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -1201,6 +1216,7 @@ class $FilmRollPlacesTable extends FilmRollPlaces
     isVisited,
     visitedAt,
     visitSyncedAt,
+    heritage,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -1323,6 +1339,12 @@ class $FilmRollPlacesTable extends FilmRollPlaces
         ),
       );
     }
+    if (data.containsKey('heritage')) {
+      context.handle(
+        _heritageMeta,
+        heritage.isAcceptableOrUnknown(data['heritage']!, _heritageMeta),
+      );
+    }
     return context;
   }
 
@@ -1392,6 +1414,10 @@ class $FilmRollPlacesTable extends FilmRollPlaces
         DriftSqlType.dateTime,
         data['${effectivePrefix}visit_synced_at'],
       ),
+      heritage: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}heritage'],
+      )!,
     );
   }
 
@@ -1420,6 +1446,10 @@ class FilmRollPlaceRow extends DataClass
   /// 이 장소의 방문 인증이 서버(`POST /film-rolls/{id}/visits`)에 반영된 시각.
   /// null이면 아직 서버로 전송되지 않은 상태.
   final DateTime? visitSyncedAt;
+
+  /// 서버가 판정한 유적지(역사 테마) 여부. 코스 확정 시점 응답 값을 그대로
+  /// 저장하며, 유적지 전용 모드 진입 판단에 쓴다.
+  final bool heritage;
   const FilmRollPlaceRow({
     required this.id,
     required this.filmRollId,
@@ -1435,6 +1465,7 @@ class FilmRollPlaceRow extends DataClass
     required this.isVisited,
     this.visitedAt,
     this.visitSyncedAt,
+    required this.heritage,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -1463,6 +1494,7 @@ class FilmRollPlaceRow extends DataClass
     if (!nullToAbsent || visitSyncedAt != null) {
       map['visit_synced_at'] = Variable<DateTime>(visitSyncedAt);
     }
+    map['heritage'] = Variable<bool>(heritage);
     return map;
   }
 
@@ -1492,6 +1524,7 @@ class FilmRollPlaceRow extends DataClass
       visitSyncedAt: visitSyncedAt == null && nullToAbsent
           ? const Value.absent()
           : Value(visitSyncedAt),
+      heritage: Value(heritage),
     );
   }
 
@@ -1515,6 +1548,7 @@ class FilmRollPlaceRow extends DataClass
       isVisited: serializer.fromJson<bool>(json['isVisited']),
       visitedAt: serializer.fromJson<DateTime?>(json['visitedAt']),
       visitSyncedAt: serializer.fromJson<DateTime?>(json['visitSyncedAt']),
+      heritage: serializer.fromJson<bool>(json['heritage']),
     );
   }
   @override
@@ -1535,6 +1569,7 @@ class FilmRollPlaceRow extends DataClass
       'isVisited': serializer.toJson<bool>(isVisited),
       'visitedAt': serializer.toJson<DateTime?>(visitedAt),
       'visitSyncedAt': serializer.toJson<DateTime?>(visitSyncedAt),
+      'heritage': serializer.toJson<bool>(heritage),
     };
   }
 
@@ -1553,6 +1588,7 @@ class FilmRollPlaceRow extends DataClass
     bool? isVisited,
     Value<DateTime?> visitedAt = const Value.absent(),
     Value<DateTime?> visitSyncedAt = const Value.absent(),
+    bool? heritage,
   }) => FilmRollPlaceRow(
     id: id ?? this.id,
     filmRollId: filmRollId ?? this.filmRollId,
@@ -1574,6 +1610,7 @@ class FilmRollPlaceRow extends DataClass
     visitSyncedAt: visitSyncedAt.present
         ? visitSyncedAt.value
         : this.visitSyncedAt,
+    heritage: heritage ?? this.heritage,
   );
   FilmRollPlaceRow copyWithCompanion(FilmRollPlacesCompanion data) {
     return FilmRollPlaceRow(
@@ -1601,6 +1638,7 @@ class FilmRollPlaceRow extends DataClass
       visitSyncedAt: data.visitSyncedAt.present
           ? data.visitSyncedAt.value
           : this.visitSyncedAt,
+      heritage: data.heritage.present ? data.heritage.value : this.heritage,
     );
   }
 
@@ -1620,7 +1658,8 @@ class FilmRollPlaceRow extends DataClass
           ..write('visitOrder: $visitOrder, ')
           ..write('isVisited: $isVisited, ')
           ..write('visitedAt: $visitedAt, ')
-          ..write('visitSyncedAt: $visitSyncedAt')
+          ..write('visitSyncedAt: $visitSyncedAt, ')
+          ..write('heritage: $heritage')
           ..write(')'))
         .toString();
   }
@@ -1641,6 +1680,7 @@ class FilmRollPlaceRow extends DataClass
     isVisited,
     visitedAt,
     visitSyncedAt,
+    heritage,
   );
   @override
   bool operator ==(Object other) =>
@@ -1659,7 +1699,8 @@ class FilmRollPlaceRow extends DataClass
           other.visitOrder == this.visitOrder &&
           other.isVisited == this.isVisited &&
           other.visitedAt == this.visitedAt &&
-          other.visitSyncedAt == this.visitSyncedAt);
+          other.visitSyncedAt == this.visitSyncedAt &&
+          other.heritage == this.heritage);
 }
 
 class FilmRollPlacesCompanion extends UpdateCompanion<FilmRollPlaceRow> {
@@ -1677,6 +1718,7 @@ class FilmRollPlacesCompanion extends UpdateCompanion<FilmRollPlaceRow> {
   final Value<bool> isVisited;
   final Value<DateTime?> visitedAt;
   final Value<DateTime?> visitSyncedAt;
+  final Value<bool> heritage;
   final Value<int> rowid;
   const FilmRollPlacesCompanion({
     this.id = const Value.absent(),
@@ -1693,6 +1735,7 @@ class FilmRollPlacesCompanion extends UpdateCompanion<FilmRollPlaceRow> {
     this.isVisited = const Value.absent(),
     this.visitedAt = const Value.absent(),
     this.visitSyncedAt = const Value.absent(),
+    this.heritage = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   FilmRollPlacesCompanion.insert({
@@ -1710,6 +1753,7 @@ class FilmRollPlacesCompanion extends UpdateCompanion<FilmRollPlaceRow> {
     this.isVisited = const Value.absent(),
     this.visitedAt = const Value.absent(),
     this.visitSyncedAt = const Value.absent(),
+    this.heritage = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        filmRollId = Value(filmRollId),
@@ -1734,6 +1778,7 @@ class FilmRollPlacesCompanion extends UpdateCompanion<FilmRollPlaceRow> {
     Expression<bool>? isVisited,
     Expression<DateTime>? visitedAt,
     Expression<DateTime>? visitSyncedAt,
+    Expression<bool>? heritage,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -1751,6 +1796,7 @@ class FilmRollPlacesCompanion extends UpdateCompanion<FilmRollPlaceRow> {
       if (isVisited != null) 'is_visited': isVisited,
       if (visitedAt != null) 'visited_at': visitedAt,
       if (visitSyncedAt != null) 'visit_synced_at': visitSyncedAt,
+      if (heritage != null) 'heritage': heritage,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -1770,6 +1816,7 @@ class FilmRollPlacesCompanion extends UpdateCompanion<FilmRollPlaceRow> {
     Value<bool>? isVisited,
     Value<DateTime?>? visitedAt,
     Value<DateTime?>? visitSyncedAt,
+    Value<bool>? heritage,
     Value<int>? rowid,
   }) {
     return FilmRollPlacesCompanion(
@@ -1787,6 +1834,7 @@ class FilmRollPlacesCompanion extends UpdateCompanion<FilmRollPlaceRow> {
       isVisited: isVisited ?? this.isVisited,
       visitedAt: visitedAt ?? this.visitedAt,
       visitSyncedAt: visitSyncedAt ?? this.visitSyncedAt,
+      heritage: heritage ?? this.heritage,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -1836,6 +1884,9 @@ class FilmRollPlacesCompanion extends UpdateCompanion<FilmRollPlaceRow> {
     if (visitSyncedAt.present) {
       map['visit_synced_at'] = Variable<DateTime>(visitSyncedAt.value);
     }
+    if (heritage.present) {
+      map['heritage'] = Variable<bool>(heritage.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -1859,6 +1910,7 @@ class FilmRollPlacesCompanion extends UpdateCompanion<FilmRollPlaceRow> {
           ..write('isVisited: $isVisited, ')
           ..write('visitedAt: $visitedAt, ')
           ..write('visitSyncedAt: $visitSyncedAt, ')
+          ..write('heritage: $heritage, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -3258,6 +3310,7 @@ typedef $$FilmRollPlacesTableCreateCompanionBuilder =
       Value<bool> isVisited,
       Value<DateTime?> visitedAt,
       Value<DateTime?> visitSyncedAt,
+      Value<bool> heritage,
       Value<int> rowid,
     });
 typedef $$FilmRollPlacesTableUpdateCompanionBuilder =
@@ -3276,6 +3329,7 @@ typedef $$FilmRollPlacesTableUpdateCompanionBuilder =
       Value<bool> isVisited,
       Value<DateTime?> visitedAt,
       Value<DateTime?> visitSyncedAt,
+      Value<bool> heritage,
       Value<int> rowid,
     });
 
@@ -3382,6 +3436,11 @@ class $$FilmRollPlacesTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
+  ColumnFilters<bool> get heritage => $composableBuilder(
+    column: $table.heritage,
+    builder: (column) => ColumnFilters(column),
+  );
+
   $$FilmRollsTableFilterComposer get filmRollId {
     final $$FilmRollsTableFilterComposer composer = $composerBuilder(
       composer: this,
@@ -3480,6 +3539,11 @@ class $$FilmRollPlacesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<bool> get heritage => $composableBuilder(
+    column: $table.heritage,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$FilmRollsTableOrderingComposer get filmRollId {
     final $$FilmRollsTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -3560,6 +3624,9 @@ class $$FilmRollPlacesTableAnnotationComposer
     builder: (column) => column,
   );
 
+  GeneratedColumn<bool> get heritage =>
+      $composableBuilder(column: $table.heritage, builder: (column) => column);
+
   $$FilmRollsTableAnnotationComposer get filmRollId {
     final $$FilmRollsTableAnnotationComposer composer = $composerBuilder(
       composer: this,
@@ -3628,6 +3695,7 @@ class $$FilmRollPlacesTableTableManager
                 Value<bool> isVisited = const Value.absent(),
                 Value<DateTime?> visitedAt = const Value.absent(),
                 Value<DateTime?> visitSyncedAt = const Value.absent(),
+                Value<bool> heritage = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => FilmRollPlacesCompanion(
                 id: id,
@@ -3644,6 +3712,7 @@ class $$FilmRollPlacesTableTableManager
                 isVisited: isVisited,
                 visitedAt: visitedAt,
                 visitSyncedAt: visitSyncedAt,
+                heritage: heritage,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -3662,6 +3731,7 @@ class $$FilmRollPlacesTableTableManager
                 Value<bool> isVisited = const Value.absent(),
                 Value<DateTime?> visitedAt = const Value.absent(),
                 Value<DateTime?> visitSyncedAt = const Value.absent(),
+                Value<bool> heritage = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => FilmRollPlacesCompanion.insert(
                 id: id,
@@ -3678,6 +3748,7 @@ class $$FilmRollPlacesTableTableManager
                 isVisited: isVisited,
                 visitedAt: visitedAt,
                 visitSyncedAt: visitSyncedAt,
+                heritage: heritage,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0

@@ -209,4 +209,25 @@ void main() {
     expect(coverPaths, ['/docs/thumbnail/cover.jpg']);
     expect(find.byIcon(Icons.camera_roll_outlined), findsNWidgets(3));
   });
+
+  testWidgets('만료된 필름롤은 조건 미충족이 아니라 만료 문구를 보여준다', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: FilmRollCollectionScreen(
+          debugFetchFilmRolls: () async => [
+            _filmRoll(
+              id: 'roll-1',
+              title: '예산 필름롤',
+              status: FilmRollStatus.expired,
+            ),
+          ],
+          debugCountPhotos: (_) async => 3,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('현상 없이 만료됐어요 · 사진 3/24'), findsOneWidget);
+    expect(find.textContaining('현상 조건 미충족'), findsNothing);
+  });
 }

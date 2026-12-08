@@ -438,6 +438,7 @@ class HomeDashboardScreenState extends State<HomeDashboardScreen>
       distance: distance,
       placeholderMood: moods[index % moods.length],
       isRecorded: NearbyPlaceRecorder.isRecorded(place, filmRollPlaces),
+      isHeritage: ExplorePlace.fromListResponse(place).isHeritageModeEligible,
     );
   }
 
@@ -465,6 +466,7 @@ class HomeDashboardScreenState extends State<HomeDashboardScreen>
         unawaited(
           _backfillPlaceImages(recovered.id, regionId: recovered.regionId),
         );
+        unawaited(_backfillPlaceHeritage(recovered.id));
       }
       final locationResult = _locationResult;
       if (locationResult != null) {
@@ -498,7 +500,9 @@ class HomeDashboardScreenState extends State<HomeDashboardScreen>
     try {
       final places = await FilmRollModule.instance.filmRollPlaceRepository
           .findByFilmRoll(filmRollId);
-      if (!mounted) return;
+      // 이미지·유적지 보충처럼 늦게 끝나는 작업이 부른 경우, 그사이 필름롤이
+      // 바뀌었으면 이전 필름롤 장소로 현재 목록을 덮어쓰지 않는다.
+      if (!mounted || _recoveredFilmRoll?.id != filmRollId) return;
       setState(() => _filmRollPlaces = places);
     } catch (e, st) {
       log('필름롤 장소 조회 실패', name: _tag, error: e, stackTrace: st);
@@ -520,6 +524,20 @@ class HomeDashboardScreenState extends State<HomeDashboardScreen>
       return;
     }
     if (!mounted) return;
+    await _loadFilmRollPlaces(filmRollId);
+  }
+
+  /// 코스 장소의 유적지 여부를 보충한다. 새로 유적지로 표시된 곳이 있으면
+  /// 장소 목록을 다시 읽어 배지·반경 배너에 반영한다.
+  Future<void> _backfillPlaceHeritage(String filmRollId) async {
+    final bool changed;
+    try {
+      changed = await FilmRollModule.instance.backfillPlaceHeritage(filmRollId);
+    } catch (e, st) {
+      log('유적지 여부 보충 실패', name: _tag, error: e, stackTrace: st);
+      return;
+    }
+    if (!changed || !mounted) return;
     await _loadFilmRollPlaces(filmRollId);
   }
 

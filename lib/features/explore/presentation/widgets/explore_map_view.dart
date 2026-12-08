@@ -13,6 +13,9 @@ enum ExploreMarkerState {
   /// 탐색: 추천/대표 장소 강조.
   recommended,
 
+  /// 탐색: 유적지 전용 모드 대상 장소.
+  heritage,
+
   /// 진행: 방문 완료.
   visited,
 
@@ -256,6 +259,10 @@ class _MarkerBadge extends StatelessWidget {
       ExploreMarkerState.recommended => (
         ChaerokColors.primaryDark,
         Icons.star_rounded,
+      ),
+      ExploreMarkerState.heritage => (
+        ChaerokColors.primaryDark,
+        Icons.account_balance,
       ),
       ExploreMarkerState.visited => (
         ChaerokColors.primaryDark,

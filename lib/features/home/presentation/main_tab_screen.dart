@@ -12,6 +12,7 @@ import 'package:chaerok/features/film_roll/domain/entity/film_roll_status.dart';
 import 'package:chaerok/features/film_roll/film_roll_module.dart';
 import 'package:chaerok/features/film_roll/presentation/page/visit_capture_screen.dart';
 import 'package:chaerok/features/film_roll/presentation/widgets/film_roll_entry_flow.dart';
+import 'package:chaerok/features/heritage/presentation/audio/heritage_mini_player.dart';
 import 'package:chaerok/features/home/presentation/home_dashboard_screen.dart';
 import 'package:chaerok/features/home/presentation/widgets/home_bottom_navigation.dart';
 import 'package:flutter/material.dart';
@@ -278,10 +279,18 @@ class _MainTabScreenState extends State<MainTabScreen> {
           ExploreScreen(key: _exploreKey),
         ],
       ),
-      bottomNavigationBar: HomeBottomNavigation(
-        selectedIndex: _selectedIndex,
-        onItemSelected: _onTabSelected,
-        onCameraTap: _onCameraTap,
+      // 역사 이야기 오디오를 듣는 중이면 하단 탭 바로 위에 미니 플레이어를
+      // 띄운다(F-06). 카메라는 이 화면 위로 열리므로 자연히 가려진다.
+      bottomNavigationBar: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          HeritageMiniPlayer(),
+          HomeBottomNavigation(
+            selectedIndex: _selectedIndex,
+            onItemSelected: _onTabSelected,
+            onCameraTap: _onCameraTap,
+          ),
+        ],
       ),
     );
   }

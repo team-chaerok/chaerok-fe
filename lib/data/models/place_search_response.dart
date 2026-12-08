@@ -11,6 +11,7 @@ class PlaceSearchResponse {
     this.tourContentId,
     this.kakaoPlaceId,
     this.firstImageUrl,
+    this.heritage = false,
   });
 
   factory PlaceSearchResponse.fromJson(Map<String, dynamic> json) {
@@ -26,6 +27,7 @@ class PlaceSearchResponse {
       categoryGroup: json['categoryGroup'] as String,
       categoryDetail: json['categoryDetail'] as String,
       source: json['source'] as String,
+      heritage: json['heritage'] as bool? ?? false,
     );
   }
 
@@ -41,4 +43,7 @@ class PlaceSearchResponse {
   final String categoryGroup;
   final String categoryDetail;
   final String source;
+
+  /// 유적지 전용 모드 대상 여부(Heritage API 판정과 같은 기준). 필드가 없으면 false.
+  final bool heritage;
 }

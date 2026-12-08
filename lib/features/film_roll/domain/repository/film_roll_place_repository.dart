@@ -23,4 +23,8 @@ abstract class FilmRollPlaceRepository {
   /// 코스 확정 시점엔 없었던(추천 코스 응답에 이미지가 없어서) 대표 사진을
   /// 나중에(장소 상세 API 등으로) 찾아 채운다.
   Future<void> updateImageUrl(String filmRollPlaceId, String imageUrl);
+
+  /// 코스 장소를 유적지로 표시한다. 코스 확정 때 서버 값이 없어 false로
+  /// 저장된 장소를 나중에 Heritage API로 확인해 보충할 때 쓴다.
+  Future<void> markHeritage(String filmRollPlaceId);
 }

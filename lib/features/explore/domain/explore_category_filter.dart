@@ -40,9 +40,10 @@ enum ExploreCategoryFilter {
               PlaceCategoryDetail.experience,
             ]) ||
             _labelHasAny(place, const ['문화', '전시', '박물관', '미술', '체험']);
+      // 서버가 유적지로 판정하고 유적지 전용 모드를 적용할 수 있는 장소만
+      // 보여 준다. 분류 이름(역사·사적 등)으로 추정하지 않는다.
       case ExploreCategoryFilter.heritage:
-        return _detailIn(place, const [PlaceCategoryDetail.heritage]) ||
-            _labelHasAny(place, const ['유적', '역사', '사적', '문화재', '고분']);
+        return place.isHeritageModeEligible;
     }
   }
 

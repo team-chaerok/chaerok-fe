@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:chaerok/core/design_system/chaerok_colors.dart';
 import 'package:chaerok/core/design_system/chaerok_typography.dart';
@@ -86,6 +87,84 @@ class CourseMapCameraTarget {
     if (markers.length == 1) return CourseMapCameraTarget.center(markers.first);
     return CourseMapCameraTarget.fit(markers);
   }
+
+  /// 지도 아래쪽 [bottomInset]만큼이 카드·시트에 가려질 때, 마커가 보이는
+  /// 영역(위쪽)에 오도록 카메라 목표를 고친다. 지도 SDK의 맞춤 여백은 사방이
+  /// 같아서, 아래만 더 비우려면 목표 자체를 옮겨야 한다.
+  ///
+  /// - 전체 보기: 남쪽에 보이지 않는 기준점을 더해, 장소들이 맞춤 여백
+  ///   [fitPadding]을 지킨 채 가려지지 않는 위쪽 영역에 들어오게 한다.
+  ///   [viewWidth]를 알면 동서로 긴 코스처럼 경도 범위가 줌을 정하는 경우도
+  ///   계산한다.
+  /// - 한 곳 비추기: 중심을 가려진 높이의 절반만큼 남쪽으로 옮긴다.
+  ///   [zoomLevel]에서 1px당 위도를 웹 메르카토르 기준으로 어림한다.
+  CourseMapCameraTarget withBottomInset({
+    required double viewHeight,
+    required double bottomInset,
+    double viewWidth = 0,
+    double fitPadding = 0,
+    int zoomLevel = 15,
+  }) {
+    if (bottomInset <= 0 || viewHeight <= 0) return this;
+
+    final focus = center;
+    if (focus != null) {
+      final degreesPerPixel =
+          360 /
+          (256 * math.pow(2, zoomLevel)) *
+          math.cos(focus.latitude * math.pi / 180);
+      return CourseMapCameraTarget.center(
+        CourseMapMarker(
+          title: focus.title,
+          latitude: focus.latitude - bottomInset / 2 * degreesPerPixel,
+          longitude: focus.longitude,
+          order: focus.order,
+        ),
+      );
+    }
+
+    final latitudes = fitPoints.map((m) => m.latitude);
+    final longitudes = fitPoints.map((m) => m.longitude);
+    final maxLatitude = latitudes.reduce(math.max);
+    final latitudeSpan = math.max(
+      maxLatitude - latitudes.reduce(math.min),
+      0.002,
+    );
+    final longitudeSpan =
+        longitudes.reduce(math.max) - longitudes.reduce(math.min);
+
+    // 지도 SDK는 맞춤 대상 전체를 (화면 - 여백×2) 안에 넣는다. 장소들은 그중
+    // 위쪽 여백부터 가려진 영역 위 여백까지([markerBand])에 들어와야 한다.
+    final usableHeight = viewHeight - 2 * fitPadding > 0
+        ? viewHeight - 2 * fitPadding
+        : viewHeight;
+    final markerBand = math.max(
+      viewHeight - bottomInset - 2 * fitPadding,
+      // 가림이 거의 전부여도 계산이 깨지지 않도록 최소 띠를 남긴다.
+      usableHeight / 8,
+    );
+    // 화면 1px당 위도. 위도 범위가 markerBand에 들어가는 배율과, 경도 범위가
+    // 가로 폭에 들어가는 배율 중 작은 쪽(더 멀리 보는 쪽)이 실제 배율이 된다.
+    var pixelsPerDegree = markerBand / latitudeSpan;
+    final usableWidth = viewWidth - 2 * fitPadding;
+    if (usableWidth > 0 && longitudeSpan > 0) {
+      final cosLatitude = math.cos(maxLatitude * math.pi / 180);
+      pixelsPerDegree = math.min(
+        pixelsPerDegree,
+        usableWidth / (longitudeSpan * cosLatitude),
+      );
+    }
+    // 세로 맞춤이 이 배율을 만들도록 전체 세로 범위를 잡고, 기준점을 그
+    // 아래쪽 끝에 둔다. 그러면 장소들은 위쪽부터 채워진다.
+    final anchor = CourseMapMarker(
+      title: '',
+      latitude: maxLatitude - usableHeight / pixelsPerDegree,
+      longitude:
+          (longitudes.reduce(math.min) + longitudes.reduce(math.max)) / 2,
+      order: 0,
+    );
+    return CourseMapCameraTarget.fit([...fitPoints, anchor]);
+  }
 }
 
 /// 코스에 포함된 장소들을 카카오맵 위에 순번이 매겨진 마커와 이동 경로선으로
@@ -102,7 +181,12 @@ class CourseMapView extends StatefulWidget {
     this.focusOrder,
     this.onMarkerTap,
     this.emptyMessage = '지도에 표시할 위치 정보가 없어요',
+    this.bottomInset = 0,
   });
+
+  /// 지도 아래쪽에서 카드·시트에 가려지는 높이. 카메라를 맞출 때 마커가 이
+  /// 영역 밖(위쪽)에 오도록 한다.
+  final double bottomInset;
 
   /// 표시할 마커가 하나도 없을 때 지도 대신 보여줄 안내 문구.
   final String emptyMessage;
@@ -151,31 +235,55 @@ class _CourseMapViewState extends State<CourseMapView> {
       unawaited(_render());
     } else if (oldWidget.focusOrder != widget.focusOrder) {
       unawaited(_applyFocus());
+    } else if (oldWidget.bottomInset != widget.bottomInset) {
+      // 가림 높이가 바뀔 때 지도 크기도 같이 바뀔 수 있어, 새 레이아웃을
+      // 잰 뒤(다음 프레임)에 카메라를 옮긴다.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final controller = _controller;
+        if (!mounted || controller == null) return;
+        unawaited(_moveCamera(controller, _markers));
+      });
     }
   }
+
+  /// 지도 위젯의 실제 크기. [CourseMapView.bottomInset] 보정에 쓴다.
+  double _viewHeight = 0;
+  double _viewWidth = 0;
 
   @override
   Widget build(BuildContext context) {
     final markers = _markers;
 
     if (markers.isEmpty) {
-      return Center(
-        child: Text(
-          widget.emptyMessage,
-          textAlign: TextAlign.center,
-          style: ChaerokTypography.bodyMedium,
+      // 아래가 가려지면 안내 문구는 보이는 영역의 가운데에 둔다.
+      return Padding(
+        padding: EdgeInsets.only(bottom: widget.bottomInset),
+        child: Center(
+          child: Text(
+            widget.emptyMessage,
+            textAlign: TextAlign.center,
+            style: ChaerokTypography.bodyMedium,
+          ),
         ),
       );
     }
 
-    return KakaoMap(
-      option: KakaoMapOption(
-        position: LatLng(markers.first.latitude, markers.first.longitude),
-        zoomLevel: _singlePlaceZoomLevel,
-      ),
-      onMapReady: (controller) {
-        _controller = controller;
-        unawaited(_render());
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        _viewHeight = constraints.maxHeight.isFinite
+            ? constraints.maxHeight
+            : 0;
+        _viewWidth = constraints.maxWidth.isFinite ? constraints.maxWidth : 0;
+        return KakaoMap(
+          option: KakaoMapOption(
+            position: LatLng(markers.first.latitude, markers.first.longitude),
+            zoomLevel: _singlePlaceZoomLevel,
+          ),
+          onMapReady: (controller) {
+            _controller = controller;
+            unawaited(_render());
+          },
+        );
       },
     );
   }
@@ -260,10 +368,17 @@ class _CourseMapViewState extends State<CourseMapView> {
     KakaoMapController controller,
     List<CourseMapMarker> markers,
   ) async {
-    final target = CourseMapCameraTarget.resolve(
-      markers,
-      focusOrder: widget.focusOrder,
-    );
+    final target =
+        CourseMapCameraTarget.resolve(
+          markers,
+          focusOrder: widget.focusOrder,
+        )?.withBottomInset(
+          viewHeight: _viewHeight,
+          bottomInset: widget.bottomInset,
+          viewWidth: _viewWidth,
+          fitPadding: _fitPadding.toDouble(),
+          zoomLevel: _singlePlaceZoomLevel,
+        );
     if (target == null) return;
 
     final update = target.isFit

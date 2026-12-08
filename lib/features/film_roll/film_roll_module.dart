@@ -10,6 +10,7 @@ import 'package:chaerok/features/film_roll/data/sync/film_roll_sync_service.dart
 import 'package:chaerok/features/film_roll/domain/repository/film_roll_place_repository.dart';
 import 'package:chaerok/features/film_roll/domain/repository/film_roll_repository.dart';
 import 'package:chaerok/features/film_roll/domain/repository/photo_repository.dart';
+import 'package:chaerok/features/film_roll/domain/usecase/backfill_place_heritage_use_case.dart';
 import 'package:chaerok/features/film_roll/domain/usecase/backfill_place_images_use_case.dart';
 import 'package:chaerok/features/film_roll/domain/usecase/cache_filtered_photos_use_case.dart';
 import 'package:chaerok/features/film_roll/domain/usecase/complete_visit_use_case.dart';
@@ -78,6 +79,9 @@ class FilmRollModule {
       syncService: filmRollSyncService,
     );
     backfillPlaceImages = BackfillPlaceImagesUseCase(filmRollPlaceRepository);
+    backfillPlaceHeritage = BackfillPlaceHeritageUseCase(
+      filmRollPlaceRepository,
+    );
     developFilmRoll = DevelopFilmRollUseCase();
     watchFilmRollResult = WatchFilmRollResultUseCase();
     cacheFilteredPhotos = CacheFilteredPhotosUseCase(photoRepository);
@@ -111,6 +115,7 @@ class FilmRollModule {
   late final DeleteFilmRollUseCase deleteFilmRoll;
   late final ExitFilmRollUseCase exitFilmRoll;
   late final BackfillPlaceImagesUseCase backfillPlaceImages;
+  late final BackfillPlaceHeritageUseCase backfillPlaceHeritage;
   late final DevelopFilmRollUseCase developFilmRoll;
   late final WatchFilmRollResultUseCase watchFilmRollResult;
   late final CacheFilteredPhotosUseCase cacheFilteredPhotos;

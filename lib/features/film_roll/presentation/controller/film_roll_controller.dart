@@ -254,10 +254,13 @@ class FilmRollController {
     }
   }
 
-  Future<void> completeVisit(String filmRollPlaceId) async {
+  /// 방문 인증을 저장한다. 저장했으면 true, 실패했으면 false를 반환해 호출한
+  /// 화면이 완료 안내를 띄울지 정하게 한다.
+  Future<bool> completeVisit(String filmRollPlaceId) async {
     try {
       await _completeVisitUseCase(filmRollPlaceId);
       await load();
+      return true;
     } catch (e, st) {
       log('방문 인증 실패', name: _tag, error: e, stackTrace: st);
       _emit(
@@ -266,6 +269,7 @@ class FilmRollController {
           errorMessage: e.toString(),
         ),
       );
+      return false;
     }
   }
 

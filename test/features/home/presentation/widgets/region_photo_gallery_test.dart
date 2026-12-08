@@ -2,11 +2,14 @@ import 'package:chaerok/core/design_system/chaerok_colors.dart';
 import 'package:chaerok/features/film_roll/domain/entity/film_roll_photo.dart';
 import 'package:chaerok/features/film_roll/domain/entity/film_roll_place.dart';
 import 'package:chaerok/features/film_roll/presentation/page/visit_capture_screen.dart';
+import 'package:chaerok/features/heritage/data/heritage_banner_dismiss_store.dart';
 import 'package:chaerok/features/home/presentation/widgets/region_photo_gallery.dart';
 import 'package:chaerok/shared/widgets/chaerok_button.dart';
+import 'package:chaerok/shared/widgets/chaerok_heritage_badge.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 /// 장소 좌표(36.0/127.0)를 기준으로 반경 안/밖 좌표를 만든다. 기본값은
 /// 장소와 동일 좌표(거리 0m, 반경 안).
@@ -38,6 +41,7 @@ FilmRollPlace _place(
   required String category,
   int visitOrder = 0,
   bool isVisited = true,
+  bool heritage = false,
 }) => FilmRollPlace(
   id: id,
   filmRollId: 'fr1',
@@ -49,6 +53,8 @@ FilmRollPlace _place(
   visitOrder: visitOrder,
   isVisited: isVisited,
   photoCount: 1,
+  serverPlaceId: heritage ? 1 : null,
+  heritage: heritage,
 );
 
 FilmRollPhoto _photo(
@@ -470,5 +476,107 @@ void main() {
     expect(find.textContaining('가 볼 장소 · 장소 p-cafe'), findsOneWidget);
     expect(_tagTextColor(tester, '카페'), Colors.white);
     expect(_tagTextColor(tester, '식당'), ChaerokColors.textSecondary);
+  });
+
+  group('유적지 반경 진입 배너 (F-01a)', () {
+    setUp(() {
+      SharedPreferences.setMockInitialValues({});
+      HeritageBannerDismissStore.resetForTest();
+    });
+
+    final heritagePlaces = [
+      _place('p-tour', category: 'HERITAGE', heritage: true, isVisited: false),
+    ];
+
+    testWidgets('유적지 반경 안이면 배너를 띄운다', (tester) async {
+      await tester.pumpWidget(
+        host(
+          overridePhotos: const [],
+          overridePlaces: heritagePlaces,
+          currentPosition: _position(),
+        ),
+      );
+      await tester.pump();
+
+      expect(find.text('장소 p-tour · 역사 이야기 보기'), findsOneWidget);
+    });
+
+    testWidgets('반경 밖이거나 유적지가 아니면 배너가 없다', (tester) async {
+      await tester.pumpWidget(
+        host(
+          overridePhotos: const [],
+          overridePlaces: heritagePlaces,
+          currentPosition: _tooFarPosition(),
+        ),
+      );
+      await tester.pump();
+      expect(find.text('가까운 유적지에 왔어요'), findsNothing);
+
+      await tester.pumpWidget(
+        host(overridePhotos: const [], currentPosition: _position()),
+      );
+      await tester.pump();
+      expect(find.text('가까운 유적지에 왔어요'), findsNothing);
+    });
+
+    testWidgets('닫으면 사라지고, 같은 필름롤에서는 다시 띄우지 않는다', (tester) async {
+      await tester.pumpWidget(
+        host(
+          overridePhotos: const [],
+          overridePlaces: heritagePlaces,
+          currentPosition: _position(),
+        ),
+      );
+      await tester.pump();
+
+      await tester.tap(find.byTooltip('닫기'));
+      await tester.pump();
+      expect(find.text('가까운 유적지에 왔어요'), findsNothing);
+
+      // 화면을 새로 열어도(위젯 재생성) 저장된 닫기 기록 때문에 다시 뜨지 않는다.
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        host(
+          overridePhotos: const [],
+          overridePlaces: heritagePlaces,
+          currentPosition: _position(),
+        ),
+      );
+      await tester.pump();
+      expect(find.text('가까운 유적지에 왔어요'), findsNothing);
+    });
+  });
+
+  testWidgets('유적지 장소는 큰 사진과 다음 장소 카드에 역사·유적 배지를 보여준다', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    await tester.pumpWidget(
+      host(
+        overridePhotos: const [],
+        overridePlaces: [
+          _place(
+            'p-tour',
+            category: 'HERITAGE',
+            heritage: true,
+            isVisited: false,
+          ),
+        ],
+        // 반경 배너와 겹치지 않도록 유적지에서 멀리 떨어진 위치로 둔다.
+        currentPosition: _tooFarPosition(),
+      ),
+    );
+    await tester.pump();
+
+    // 큰 사진 1개 + 다음 장소 카드 1개.
+    expect(find.byType(ChaerokHeritageBadge), findsNWidgets(2));
+  });
+
+  testWidgets('유적지가 아니면 역사·유적 배지가 없다', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    await tester.pumpWidget(
+      host(overridePhotos: const [], currentPosition: _tooFarPosition()),
+    );
+    await tester.pump();
+
+    expect(find.byType(ChaerokHeritageBadge), findsNothing);
   });
 }

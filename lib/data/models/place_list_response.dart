@@ -12,6 +12,7 @@ class PlaceListResponse {
     this.tourContentId,
     this.kakaoPlaceId,
     this.firstImageUrl,
+    this.heritage = false,
   });
 
   factory PlaceListResponse.fromJson(Map<String, dynamic> json) {
@@ -28,6 +29,7 @@ class PlaceListResponse {
       categoryDetail: json['categoryDetail'] as String,
       isRepresentative: json['isRepresentative'] as bool,
       source: json['source'] as String,
+      heritage: json['heritage'] as bool? ?? false,
     );
   }
 
@@ -43,4 +45,7 @@ class PlaceListResponse {
   final String categoryDetail;
   final bool isRepresentative;
   final String source;
+
+  /// 유적지 전용 모드 대상 여부(Heritage API 판정과 같은 기준). 필드가 없으면 false.
+  final bool heritage;
 }
